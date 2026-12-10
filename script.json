@@ -1,0 +1,6 @@
+{
+  "title": "Cloud Render Test",
+  "voice": "en-US-AndrewNeural",
+  "narration": "This entire video was coded in Python, voiced in the cloud, and rendered automatically on GitHub Actions.",
+  "bg_color": [18, 22, 36]
+}

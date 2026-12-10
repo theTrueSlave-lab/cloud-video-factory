@@ -1,0 +1,36 @@
+name: Render Video
+
+on:
+  workflow_dispatch:
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libcairo2-dev
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Render video
+        run: python3 render.py
+
+      - name: Upload rendered video
+        uses: actions/upload-artifact@v4
+        with:
+          name: final-video-mp4
+          path: out/final_video.mp4
+          compression-level: 0
+          retention-days: 7
