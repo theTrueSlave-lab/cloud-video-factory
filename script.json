@@ -1,6 +1,34 @@
 {
-  "title": "Cloud Render Test",
+  "title": "Cloud Video Factory",
   "voice": "en-US-AndrewNeural",
-  "narration": "This entire video was coded in Python, voiced in the cloud, and rendered automatically on GitHub Actions.",
-  "bg_color": [18, 22, 36]
+  "fps": 30,
+  "scenes": [
+    {
+      "id": "intro",
+      "bg_theme": "studio_dark",
+      "camera": "zoom_in",
+      "character_emotion": "happy",
+      "character_position": "right",
+      "prop_label": "Python",
+      "narration": "Welcome to Cloud Video Factory, where every frame is drawn by code."
+    },
+    {
+      "id": "svg_lesson",
+      "bg_theme": "classroom",
+      "camera": "pan_right",
+      "character_emotion": "serious",
+      "character_position": "left",
+      "prop_label": "CairoSVG",
+      "narration": "Our cartoon host is fully procedural SVG, rasterized with Cairo."
+    },
+    {
+      "id": "finale",
+      "bg_theme": "cyber_grid",
+      "camera": "zoom_out",
+      "character_emotion": "shocked",
+      "character_position": "center",
+      "prop_label": "Lip Sync",
+      "narration": "Watch the mouth and eyes follow every word, then render on GitHub Actions."
+    }
+  ]
 }

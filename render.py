@@ -1,37 +1,45 @@
 #!/usr/bin/env python3
-"""Render a 1080x1920 karaoke-style video entirely from script.json.
+"""Multi-scene 1080x1920 cartoon renderer.
 
-Narration is synthesized with edge-tts (word boundaries become captions),
-frames are drawn with Pillow + CairoSVG, and raw RGBA bytes are streamed
-straight into ffmpeg's stdin. No intermediate frame files are ever written
-to disk, so memory stays flat regardless of video length.
+Each scene's narration is synthesized with edge-tts, word boundaries are
+offset into one global timeline, and raw RGBA frames are streamed straight
+into ffmpeg's stdin - no intermediate frame files ever touch the disk.
 """
+
+from __future__ import annotations
 
 import argparse
 import asyncio
-import io
+import bisect
+import hashlib
 import json
 import math
 import shutil
 import subprocess
 import sys
+import time
+import wave
 from pathlib import Path
 
-import cairosvg
-import edge_tts
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageFont
+
+import rig
 
 WIDTH, HEIGHT = 1080, 1920
-FPS = 30
+DEFAULT_FPS = 30
 TAIL_SECONDS = 0.5
-GRAPHIC_SIZE = 640
-CAPTION_FONT_SIZE = 58
+CAPTION_FONT_SIZE = 56
+CHAR_RENDER_W = 600
+MARGIN = 140
+WORLD_W, WORLD_H = WIDTH + 2 * MARGIN, HEIGHT + 2 * MARGIN
+CAPTION_CENTER_Y = 0.85
+WORDS_PER_SECOND = 2.6
 
 ROOT = Path(__file__).resolve().parent
 SCRIPT_PATH = ROOT / "script.json"
 OUT_DIR = ROOT / "out"
-VOICE_PATH = OUT_DIR / "voice.mp3"
 TIMINGS_PATH = OUT_DIR / "timings.json"
+NARRATION_PATH = OUT_DIR / "narration.wav"
 VIDEO_PATH = OUT_DIR / "final_video.mp4"
 
 ACCENT = (34, 211, 238, 255)
@@ -48,14 +56,24 @@ BOLD_FONTS = [
 ]
 
 
+_FONT_CACHE = {}
+
+
 def load_font(candidates, size):
-    for path in candidates:
-        if Path(path).exists():
-            return ImageFont.truetype(path, size)
-    try:
-        return ImageFont.load_default(size=size)
-    except TypeError:
-        return ImageFont.load_default()
+    key = (tuple(candidates), size)
+    if key not in _FONT_CACHE:
+        font = None
+        for path in candidates:
+            if Path(path).exists():
+                font = ImageFont.truetype(path, size)
+                break
+        if font is None:
+            try:
+                font = ImageFont.load_default(size=size)
+            except TypeError:
+                font = ImageFont.load_default()
+        _FONT_CACHE[key] = font
+    return _FONT_CACHE[key]
 
 
 def require_tool(name):
@@ -63,7 +81,24 @@ def require_tool(name):
         sys.exit(f"error: '{name}' not found in PATH (install ffmpeg)")
 
 
+def load_script():
+    script = json.loads(SCRIPT_PATH.read_text(encoding="utf-8"))
+    if not script.get("scenes"):
+        sys.exit("error: script.json needs a non-empty 'scenes' array")
+    return script
+
+
+def script_fingerprint(script):
+    payload = json.dumps(
+        {"voice": script.get("voice"), "scenes": [scene["narration"] for scene in script["scenes"]]},
+        sort_keys=True,
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
 async def synthesize(text, voice, mp3_path):
+    import edge_tts
+
     communicate = edge_tts.Communicate(text, voice, boundary="WordBoundary")
     words = []
     with mp3_path.open("wb") as audio_file:
@@ -73,9 +108,7 @@ async def synthesize(text, voice, mp3_path):
             elif chunk["type"] == "WordBoundary":
                 start = chunk["offset"] / 10_000_000
                 end = start + chunk["duration"] / 10_000_000
-                words.append(
-                    {"word": chunk["text"], "start": round(start, 3), "end": round(end, 3)}
-                )
+                words.append({"word": chunk["text"], "start": round(start, 3), "end": round(end, 3)})
     return words
 
 
@@ -86,117 +119,127 @@ async def synthesize_with_retry(text, voice, mp3_path, attempts=3):
             return await synthesize(text, voice, mp3_path)
         except Exception as error:  # network hiccups are common in CI
             last_error = error
-            print(f"edge-tts attempt {attempt}/{attempts} failed: {error}", file=sys.stderr)
+            print(f"  edge-tts attempt {attempt}/{attempts} failed: {error}", file=sys.stderr)
             await asyncio.sleep(2 * attempt)
     raise RuntimeError(f"edge-tts failed after {attempts} attempts") from last_error
 
 
+async def synthesize_all(scenes, voice):
+    results = []
+    for index, scene in enumerate(scenes):
+        print(f"  scene {index + 1}/{len(scenes)}: synthesizing narration ...")
+        results.append(await synthesize_with_retry(scene["narration"], voice, OUT_DIR / f"scene_{index:02d}.mp3"))
+    return results
+
+
 def probe_duration(path):
     result = subprocess.run(
-        [
-            "ffprobe",
-            "-v",
-            "error",
-            "-show_entries",
-            "format=duration",
-            "-of",
-            "default=noprint_wrappers=1:nokey=1",
-            str(path),
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+         "-of", "default=noprint_wrappers=1:nokey=1", str(path)],
+        capture_output=True, text=True, check=True,
     )
     return float(result.stdout.strip())
 
 
-def make_background(bg_color, title):
-    img = Image.new("RGBA", (WIDTH, HEIGHT), tuple(bg_color) + (255,))
-    draw = ImageDraw.Draw(img)
-
-    top = tuple(bg_color)
-    bottom = tuple(max(0, int(channel * 0.35)) for channel in bg_color)
-    for y in range(HEIGHT):
-        ratio = y / (HEIGHT - 1)
-        color = tuple(int(top[i] + (bottom[i] - top[i]) * ratio) for i in range(3))
-        draw.line([(0, y), (WIDTH, y)], fill=color + (255,))
-
-    glow = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
-    glow_draw = ImageDraw.Draw(glow)
-    cx, cy = WIDTH // 2, int(HEIGHT * 0.32)
-    for radius, alpha in ((560, 26), (400, 30), (250, 34)):
-        glow_draw.ellipse(
-            (cx - radius, cy - radius, cx + radius, cy + radius),
-            fill=(56, 130, 246, alpha),
-        )
-    img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(140)))
-
-    title_font = load_font(BOLD_FONTS, 74)
-    draw.text((WIDTH // 2, 150), title, font=title_font, fill=TITLE_COLOR, anchor="mm")
-    bar_w, bar_h = 140, 8
-    draw.rounded_rectangle(
-        ((WIDTH - bar_w) // 2, 214, (WIDTH + bar_w) // 2, 214 + bar_h),
-        radius=bar_h // 2,
-        fill=ACCENT,
+def decode_to_wav(mp3_path, wav_path):
+    subprocess.run(
+        ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+         "-i", str(mp3_path), "-c:a", "pcm_s16le", str(wav_path)],
+        check=True,
     )
-    return img
 
 
-def graphic_svg(t):
-    size = GRAPHIC_SIZE
-    c = size / 2
-    ring1, ring2, ring3 = size * 0.36, size * 0.27, size * 0.18
-    circ1, circ2, circ3 = 2 * math.pi * ring1, 2 * math.pi * ring2, 2 * math.pi * ring3
-    rot1 = (t * 70) % 360
-    rot2 = (-t * 110) % 360
-    rot3 = (t * 150) % 360
-    pulse = 1.0 + 0.12 * math.sin(t * 3.2)
-    glow_alpha = 0.5 + 0.3 * math.sin(t * 3.2)
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" viewBox="0 0 {size} {size}">
-  <defs>
-    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#22d3ee"/>
-      <stop offset="100%" stop-color="#a78bfa"/>
-    </linearGradient>
-  </defs>
-  <circle cx="{c}" cy="{c}" r="{ring1}" fill="none" stroke="#1e293b" stroke-width="10"/>
-  <circle cx="{c}" cy="{c}" r="{ring1}" fill="none" stroke="url(#accent)" stroke-width="14"
-          stroke-linecap="round" stroke-dasharray="{circ1 * 0.22:.2f} {circ1:.2f}"
-          transform="rotate({rot1:.2f} {c} {c})"/>
-  <circle cx="{c}" cy="{c}" r="{ring2}" fill="none" stroke="#1e293b" stroke-width="8"/>
-  <circle cx="{c}" cy="{c}" r="{ring2}" fill="none" stroke="url(#accent)" stroke-width="10"
-          stroke-linecap="round" stroke-dasharray="{circ2 * 0.3:.2f} {circ2:.2f}"
-          transform="rotate({rot2:.2f} {c} {c})" opacity="0.8"/>
-  <circle cx="{c}" cy="{c}" r="{ring3}" fill="none" stroke="url(#accent)" stroke-width="6"
-          stroke-linecap="round" stroke-dasharray="{circ3 * 0.5:.2f} {circ3:.2f}"
-          transform="rotate({rot3:.2f} {c} {c})" opacity="0.55"/>
-  <circle cx="{c}" cy="{c}" r="{20 * pulse:.2f}" fill="url(#accent)"/>
-  <circle cx="{c}" cy="{c}" r="{46 * pulse:.2f}" fill="none" stroke="url(#accent)"
-          stroke-width="3" opacity="{glow_alpha:.2f}"/>
-</svg>"""
+def concat_wavs(paths, target):
+    params = None
+    with wave.open(str(target), "wb") as out:
+        for path in paths:
+            with wave.open(str(path), "rb") as src:
+                current = (src.getnchannels(), src.getsampwidth(), src.getframerate())
+                if params is None:
+                    params = current
+                    out.setnchannels(current[0])
+                    out.setsampwidth(current[1])
+                    out.setframerate(current[2])
+                elif current != params:
+                    raise RuntimeError(f"audio params mismatch in {path}: {current} != {params}")
+                out.writeframes(src.readframes(src.getnframes()))
 
 
-def render_graphic(t):
-    png = cairosvg.svg2png(
-        bytestring=graphic_svg(t).encode("utf-8"),
-        output_width=GRAPHIC_SIZE,
-        output_height=GRAPHIC_SIZE,
-    )
-    return Image.open(io.BytesIO(png)).convert("RGBA")
+def _even_words(tokens, start, duration):
+    step = duration / max(1, len(tokens))
+    return [
+        {"word": token, "start": round(start + i * step, 3), "end": round(start + (i + 1) * step, 3)}
+        for i, token in enumerate(tokens)
+    ]
+
+
+def estimate_timeline(script):
+    offset = 0.0
+    scenes = []
+    for index, scene in enumerate(script["scenes"]):
+        tokens = scene["narration"].split()
+        duration = max(2.0, len(tokens) / WORDS_PER_SECOND + 0.5)
+        scenes.append({
+            "index": index, "id": scene.get("id", f"scene_{index + 1}"),
+            "start": round(offset, 3), "end": round(offset + duration, 3),
+            "duration": round(duration, 3), "words": _even_words(tokens, offset, duration),
+        })
+        offset += duration
+    return {"voice": script.get("voice"), "fps": int(script.get("fps", DEFAULT_FPS)),
+            "total_duration": round(offset, 3), "estimated": True, "scenes": scenes}
+
+
+def load_or_estimate_timeline(script):
+    if TIMINGS_PATH.exists():
+        try:
+            cached = json.loads(TIMINGS_PATH.read_text(encoding="utf-8"))
+            if cached.get("fingerprint") == script_fingerprint(script) and len(cached.get("scenes", [])) == len(script["scenes"]):
+                return cached
+        except (json.JSONDecodeError, OSError):
+            pass
+    return estimate_timeline(script)
+
+
+def build_timeline(script):
+    voice = script.get("voice", "en-US-AndrewNeural")
+    scenes = script["scenes"]
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    words_by_scene = asyncio.run(synthesize_all(scenes, voice))
+    offset = 0.0
+    entries = []
+    wav_paths = []
+    for index, scene in enumerate(scenes):
+        wav_path = OUT_DIR / f"scene_{index:02d}.wav"
+        decode_to_wav(OUT_DIR / f"scene_{index:02d}.mp3", wav_path)
+        wav_paths.append(wav_path)
+        duration = probe_duration(wav_path)
+        words = []
+        for word in words_by_scene[index]:
+            start = min(offset + word["start"], offset + duration)
+            end = min(offset + word["end"], offset + duration)
+            words.append({"word": word["word"], "start": round(start, 3), "end": round(max(start, end), 3)})
+        if not words:
+            words = _even_words(scene["narration"].split(), offset, duration)
+        entries.append({"index": index, "id": scene.get("id", f"scene_{index + 1}"),
+                        "start": round(offset, 3), "end": round(offset + duration, 3),
+                        "duration": round(duration, 3), "words": words})
+        offset += duration
+    concat_wavs(wav_paths, NARRATION_PATH)
+    timeline = {"voice": voice, "fps": int(script.get("fps", DEFAULT_FPS)),
+                "total_duration": round(offset, 3), "estimated": False,
+                "fingerprint": script_fingerprint(script), "scenes": entries}
+    TIMINGS_PATH.write_text(json.dumps(timeline, indent=2) + "\n", encoding="utf-8")
+    return timeline
 
 
 def layout_caption_lines(words, font, max_width):
-    lines = []
-    current = []
-    current_width = 0.0
+    lines, current, current_width = [], [], 0.0
     space = font.getlength(" ")
     for idx, entry in enumerate(words):
-        word = entry["word"]
-        advance = font.getlength(word) + space
-        if current and current_width + font.getlength(word) > max_width:
+        advance = font.getlength(entry["word"]) + space
+        if current and current_width + font.getlength(entry["word"]) > max_width:
             lines.append({"words": current, "width": current_width - space})
-            current = []
-            current_width = 0.0
+            current, current_width = [], 0.0
         current.append({"idx": idx, "advance": advance})
         current_width += advance
     if current:
@@ -204,115 +247,189 @@ def layout_caption_lines(words, font, max_width):
     return lines
 
 
-def draw_captions(frame, t, words, lines, font):
-    if not words or not lines:
-        return
+class SceneAssets:
+    def __init__(self, scene, scene_timeline, title, layer_scale=1.0, output_scale=1.0):
+        self.output_scale = output_scale
+        self.scene = scene
+        self.timeline = scene_timeline
+        self.title = title
+        self.words = scene_timeline["words"]
+        self.starts = [word["start"] for word in self.words]
+        self.emotion = scene.get("character_emotion", "neutral")
+        if self.emotion not in rig.EMOTIONS:
+            self.emotion = "neutral"
+        self.camera = scene.get("camera", "static")
+        if self.camera not in rig.CAMERAS:
+            self.camera = "static"
+        self.position = scene.get("character_position", "center")
+        self.prop_label = scene.get("prop_label")
+        theme = scene.get("bg_theme", "studio_dark")
+        self.bg_theme = theme if theme in rig.BG_THEMES else "studio_dark"
+        self.layers = [
+            (rig.render_svg(svg, WORLD_W * layer_scale, WORLD_H * layer_scale), depth)
+            for svg, depth in rig.background_layers(self.bg_theme, WORLD_W, WORLD_H)
+        ]
+        self.caption_font = load_font(BOLD_FONTS, CAPTION_FONT_SIZE)
+        self.caption_lines = layout_caption_lines(self.words, self.caption_font, WIDTH - 200)
+        self.title_font = load_font(BOLD_FONTS, 72)
+        self.badge_font = load_font(BOLD_FONTS, 42)
+        char_h = round(CHAR_RENDER_W * rig.CHAR_VIEW_H / rig.CHAR_VIEW_W)
+        self.char_center_x = {"left": 0.30, "center": 0.50, "right": 0.70}.get(self.position, 0.5) * WIDTH
+        self.char_top = int(HEIGHT * 0.76) - char_h
+        self.char_render_width = CHAR_RENDER_W if layer_scale >= 1.0 else 320
 
-    active = -1
-    for idx, entry in enumerate(words):
-        if t >= entry["start"]:
-            active = idx
-        else:
-            break
+    def _active_word_index(self, t):
+        index = bisect.bisect_right(self.starts, t) - 1
+        return index if 0 <= index < len(self.words) else -1
 
-    line_height = int(CAPTION_FONT_SIZE * 1.5)
-    pad_x, pad_y = 48, 34
-    block_w = min(int(max(line["width"] for line in lines)) + pad_x * 2, WIDTH - 80)
-    block_h = line_height * len(lines) + pad_y * 2
-    x0 = (WIDTH - block_w) // 2
-    y0 = int(HEIGHT * 0.74) - block_h // 2
+    def _draw_character(self, frame, t):
+        index = self._active_word_index(t)
+        mouth = "closed"
+        if index >= 0:
+            entry = self.words[index]
+            mouth = rig.mouth_shape_at(t, entry["word"], entry["start"], entry["end"])
+        char = rig.render_character(self.emotion, mouth, rig.blink_at(t), t, render_width=self.char_render_width)
+        if char.width != CHAR_RENDER_W:
+            char = char.resize((CHAR_RENDER_W, round(CHAR_RENDER_W * rig.CHAR_VIEW_H / rig.CHAR_VIEW_W)), Image.BILINEAR)
+        frame.alpha_composite(char, (int(self.char_center_x - char.width / 2), self.char_top))
 
-    overlay = Image.new("RGBA", (block_w, block_h), (0, 0, 0, 0))
-    overlay_draw = ImageDraw.Draw(overlay)
-    overlay_draw.rounded_rectangle(
-        (0, 0, block_w - 1, block_h - 1),
-        radius=40,
-        fill=(8, 12, 22, 168),
-        outline=(255, 255, 255, 30),
-        width=2,
-    )
-    frame.alpha_composite(overlay, (x0, y0))
+    def _draw_header(self, frame):
+        draw = ImageDraw.Draw(frame)
+        draw.text((WIDTH // 2, 150), self.title, font=self.title_font, fill=TITLE_COLOR, anchor="mm")
+        bar_w = 140
+        draw.rounded_rectangle(((WIDTH - bar_w) // 2, 214, (WIDTH + bar_w) // 2, 222), radius=4, fill=ACCENT)
 
-    draw = ImageDraw.Draw(frame)
-    y = y0 + pad_y
-    for line in lines:
-        x = (WIDTH - line["width"]) / 2
-        for item in line["words"]:
-            entry = words[item["idx"]]
-            if item["idx"] == active:
-                fill = ACCENT
-            elif t >= entry["end"]:
-                fill = PAST_COLOR
-            else:
-                fill = FUTURE_COLOR
-            draw.text((x, y), entry["word"], font=font, fill=fill)
-            if item["idx"] == active:
-                underline_y = y + CAPTION_FONT_SIZE + 8
-                draw.rounded_rectangle(
-                    (x, underline_y, x + font.getlength(entry["word"]), underline_y + 5),
-                    radius=2,
-                    fill=ACCENT,
-                )
-            x += item["advance"]
-        y += line_height
+    def _draw_badge(self, frame):
+        if not self.prop_label:
+            return
+        pill_w = int(self.badge_font.getlength(self.prop_label)) + 68
+        pill_h = 74
+        x0, y0 = (WIDTH - pill_w) // 2, 300
+        overlay = Image.new("RGBA", (pill_w, pill_h), (0, 0, 0, 0))
+        ImageDraw.Draw(overlay).rounded_rectangle(
+            (0, 0, pill_w - 1, pill_h - 1), radius=pill_h // 2,
+            fill=(34, 211, 238, 26), outline=(34, 211, 238, 150), width=2)
+        frame.alpha_composite(overlay, (x0, y0))
+        ImageDraw.Draw(frame).text(
+            (WIDTH // 2, y0 + pill_h // 2 - 2), self.prop_label,
+            font=self.badge_font, fill=(224, 242, 254, 255), anchor="mm")
+
+    def _draw_captions(self, frame, t):
+        if not self.words or not self.caption_lines:
+            return
+        active = self._active_word_index(t)
+        line_height = int(CAPTION_FONT_SIZE * 1.5)
+        pad_x, pad_y = 48, 34
+        block_w = min(int(max(line["width"] for line in self.caption_lines)) + pad_x * 2, WIDTH - 80)
+        block_h = line_height * len(self.caption_lines) + pad_y * 2
+        x0 = (WIDTH - block_w) // 2
+        y0 = int(HEIGHT * CAPTION_CENTER_Y) - block_h // 2
+        overlay = Image.new("RGBA", (block_w, block_h), (0, 0, 0, 0))
+        ImageDraw.Draw(overlay).rounded_rectangle(
+            (0, 0, block_w - 1, block_h - 1), radius=40,
+            fill=(8, 12, 22, 168), outline=(255, 255, 255, 30), width=2)
+        frame.alpha_composite(overlay, (x0, y0))
+        draw = ImageDraw.Draw(frame)
+        y = y0 + pad_y
+        for line in self.caption_lines:
+            x = (WIDTH - line["width"]) / 2
+            for item in line["words"]:
+                entry = self.words[item["idx"]]
+                if item["idx"] == active:
+                    fill = ACCENT
+                elif t >= entry["end"]:
+                    fill = PAST_COLOR
+                else:
+                    fill = FUTURE_COLOR
+                draw.text((x, y), entry["word"], font=self.caption_font, fill=fill)
+                if item["idx"] == active:
+                    uy = y + CAPTION_FONT_SIZE + 8
+                    draw.rounded_rectangle(
+                        (x, uy, x + self.caption_font.getlength(entry["word"]), uy + 5),
+                        radius=2, fill=ACCENT)
+                x += item["advance"]
+            y += line_height
+
+    def _draw_progress(self, frame, progress):
+        draw = ImageDraw.Draw(frame)
+        margin, y = 80, HEIGHT - 44
+        draw.rounded_rectangle((margin, y, WIDTH - margin, y + 6), radius=3, fill=(70, 80, 100, 255))
+        filled = margin + (WIDTH - 2 * margin) * max(0.0, min(1.0, progress))
+        if filled > margin:
+            draw.rounded_rectangle((margin, y, filled, y + 6), radius=3, fill=ACCENT)
+
+    def render_frame(self, t, global_progress):
+        duration = self.timeline["duration"] or 1.0
+        local = min(max(t - self.timeline["start"], 0.0), duration)
+        frame = compose_background(self.layers, self.camera, local / duration, self.output_scale)
+        self._draw_character(frame, t)
+        self._draw_header(frame)
+        self._draw_badge(frame)
+        self._draw_captions(frame, t)
+        self._draw_progress(frame, global_progress)
+        return frame
 
 
-def render_frame(t, background, words, lines, caption_font):
-    frame = background.copy()
-    graphic = render_graphic(t)
-    frame.alpha_composite(
-        graphic, ((WIDTH - GRAPHIC_SIZE) // 2, int(HEIGHT * 0.32) - GRAPHIC_SIZE // 2)
-    )
-    draw_captions(frame, t, words, lines, caption_font)
-    return frame.tobytes()
+def compose_background(layers, camera, progress, output_scale=1.0):
+    zoom, pan_x, pan_y = rig.camera_transform(camera, progress)
+    out_w, out_h = max(1, int(WIDTH * output_scale)), max(1, int(HEIGHT * output_scale))
+    frame = Image.new("RGBA", (out_w, out_h), (0, 0, 0, 255))
+    for layer, depth in layers:
+        z = 1.0 + (zoom - 1.0) * depth
+        half_w, half_h = WIDTH / z / 2, HEIGHT / z / 2
+        center_x = WORLD_W / 2 + pan_x * depth
+        center_y = WORLD_H / 2 + pan_y * depth
+        left = max(0.0, min(center_x - half_w, WORLD_W - 2 * half_w))
+        top = max(0.0, min(center_y - half_h, WORLD_H - 2 * half_h))
+        sx, sy = layer.width / WORLD_W, layer.height / WORLD_H
+        box = (left * sx, top * sy, (left + 2 * half_w) * sx, (top + 2 * half_h) * sy)
+        frame.alpha_composite(layer.resize((out_w, out_h), Image.BILINEAR, box=box))
+    if output_scale != 1.0:
+        frame = frame.resize((WIDTH, HEIGHT), Image.BILINEAR)
+    return frame
 
 
-def stream_to_ffmpeg(total_frames, background, words, lines, caption_font, smoke_test):
+def run_preview(script, timeline):
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    source = "estimated" if timeline.get("estimated") else "cached"
+    print(f"preview: {len(script['scenes'])} scenes ({source} timeline, no audio/encoding)")
+    title = script.get("title", "Untitled")
+    started = time.perf_counter()
+    for index, scene in enumerate(script["scenes"]):
+        scene_timeline = timeline["scenes"][index]
+        assets = SceneAssets(scene, scene_timeline, title, layer_scale=0.25, output_scale=0.4)
+        mid = (scene_timeline["start"] + scene_timeline["end"]) / 2
+        frame = assets.render_frame(mid, mid / max(0.001, timeline["total_duration"]))
+        path = OUT_DIR / f"preview_scene_{index}.png"
+        frame.convert("RGB").save(path, compress_level=0)
+        print(f"  {path} ({scene_timeline['id']} @ {mid:.2f}s)")
+        del assets
+    print(f"preview rendered in {time.perf_counter() - started:.2f}s")
+
+
+def stream_to_ffmpeg(total_frames, script, timeline, fps, smoke_test):
     command = [
-        "ffmpeg",
-        "-y",
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-f",
-        "rawvideo",
-        "-vcodec",
-        "rawvideo",
-        "-pix_fmt",
-        "rgba",
-        "-s",
-        f"{WIDTH}x{HEIGHT}",
-        "-r",
-        str(FPS),
-        "-i",
-        "pipe:0",
-        "-i",
-        str(VOICE_PATH),
-        "-c:v",
-        "libx264",
-        "-preset",
-        "veryfast",
-        "-crf",
-        "20",
-        "-pix_fmt",
-        "yuv420p",
-        "-c:a",
-        "aac",
-        "-b:a",
-        "192k",
-        "-movflags",
-        "+faststart",
+        "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+        "-f", "rawvideo", "-vcodec", "rawvideo", "-pix_fmt", "rgba",
+        "-s", f"{WIDTH}x{HEIGHT}", "-r", str(fps), "-i", "pipe:0",
+        "-i", str(NARRATION_PATH),
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+        "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
     ]
     if smoke_test:
         command += ["-t", "1"]
     command.append(str(VIDEO_PATH))
-
     process = subprocess.Popen(command, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+    title = script.get("title", "Untitled")
+    total_video = total_frames / fps
+    scene_index, assets = -1, None
     try:
         for index in range(total_frames):
-            process.stdin.write(
-                render_frame(index / FPS, background, words, lines, caption_font)
-            )
+            t = index / fps
+            while scene_index + 1 < len(timeline["scenes"]) and t >= timeline["scenes"][scene_index + 1]["start"]:
+                scene_index += 1
+                assets = SceneAssets(script["scenes"][scene_index], timeline["scenes"][scene_index], title)
+            process.stdin.write(assets.render_frame(t, t / total_video).tobytes())
             if (index + 1) % 30 == 0 or index + 1 == total_frames:
                 print(f"  frame {index + 1}/{total_frames}", file=sys.stderr)
     except BrokenPipeError:
@@ -320,7 +437,6 @@ def stream_to_ffmpeg(total_frames, background, words, lines, caption_font, smoke
     finally:
         if process.stdin and not process.stdin.closed:
             process.stdin.close()
-
     stderr = process.stderr.read().decode("utf-8", "replace") if process.stderr else ""
     returncode = process.wait()
     if returncode != 0:
@@ -328,50 +444,28 @@ def stream_to_ffmpeg(total_frames, background, words, lines, caption_font, smoke
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Render a vertical karaoke video.")
-    parser.add_argument(
-        "--smoke-test",
-        action="store_true",
-        help="render only 1 second (30 frames) for fast local verification",
-    )
+    parser = argparse.ArgumentParser(description="Render a multi-scene vertical cartoon video.")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--preview", action="store_true", help="render one midpoint PNG per scene")
+    group.add_argument("--smoke-test", action="store_true", help="render only the first second (30 frames)")
     args = parser.parse_args()
+
+    script = load_script()
+    fps = int(script.get("fps", DEFAULT_FPS))
+
+    if args.preview:
+        run_preview(script, load_or_estimate_timeline(script))
+        return
 
     require_tool("ffmpeg")
     require_tool("ffprobe")
-
-    script = json.loads(SCRIPT_PATH.read_text(encoding="utf-8"))
-    title = script.get("title", "Untitled")
-    voice = script["voice"]
-    narration = script["narration"]
-    bg_color = tuple(script.get("bg_color", [18, 22, 36]))
-
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-
-    print(f"voice: {voice}")
-    print("synthesizing narration with edge-tts ...")
-    words = asyncio.run(synthesize_with_retry(narration, voice, VOICE_PATH))
-    if not words:
-        raise RuntimeError("edge-tts returned no word boundaries")
-
-    duration = probe_duration(VOICE_PATH)
-    TIMINGS_PATH.write_text(
-        json.dumps(
-            {"voice": voice, "audio_duration": round(duration, 3), "words": words}, indent=2
-        )
-        + "\n",
-        encoding="utf-8",
-    )
-    print(f"audio: {duration:.2f}s, {len(words)} word boundaries -> {TIMINGS_PATH}")
-
-    total_frames = FPS if args.smoke_test else math.ceil((duration + TAIL_SECONDS) * FPS)
-
-    caption_font = load_font(BOLD_FONTS, CAPTION_FONT_SIZE)
-    lines = layout_caption_lines(words, caption_font, WIDTH - 200)
-    background = make_background(bg_color, title)
-
-    print(f"rendering {total_frames} frames at {WIDTH}x{HEIGHT} @ {FPS}fps ...")
-    stream_to_ffmpeg(total_frames, background, words, lines, caption_font, args.smoke_test)
-
+    print(f"voice: {script.get('voice')} | scenes: {len(script['scenes'])} | fps: {fps}")
+    timeline = build_timeline(script)
+    print(f"audio: {timeline['total_duration']:.2f}s across {len(timeline['scenes'])} scenes -> {NARRATION_PATH}")
+    total_frames = fps if args.smoke_test else math.ceil((timeline["total_duration"] + TAIL_SECONDS) * fps)
+    print(f"rendering {total_frames} frames at {WIDTH}x{HEIGHT} @ {fps}fps ...")
+    stream_to_ffmpeg(total_frames, script, timeline, fps, args.smoke_test)
     size_mb = VIDEO_PATH.stat().st_size / (1024 * 1024)
     suffix = " [smoke test]" if args.smoke_test else ""
     print(f"done: {VIDEO_PATH} ({size_mb:.1f} MB, {total_frames} frames){suffix}")
