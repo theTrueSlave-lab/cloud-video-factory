@@ -10,24 +10,29 @@
       "character_emotion": "happy",
       "character_position": "right",
       "prop_label": "Python",
+      "prop_text": "Pillow draws, CairoSVG rasterizes, edge-tts speaks.",
       "narration": "Welcome to Cloud Video Factory, where every frame is drawn by code."
     },
     {
       "id": "svg_lesson",
+      "section_title": "The SVG Host",
       "bg_theme": "classroom",
       "camera": "pan_right",
       "character_emotion": "serious",
       "character_position": "left",
       "prop_label": "CairoSVG",
+      "prop_text": "Vector shapes become transparent RGBA layers.",
       "narration": "Our cartoon host is fully procedural SVG, rasterized with Cairo."
     },
     {
       "id": "finale",
-      "bg_theme": "cyber_grid",
+      "section_title": "Lip Sync & Render",
+      "bg_theme": "outdoor_sky",
       "camera": "zoom_out",
       "character_emotion": "shocked",
       "character_position": "center",
-      "prop_label": "Lip Sync",
+      "prop_label": "GitHub Actions",
+      "prop_text": "Raw frames pipe into FFmpeg; the MP4 ships as an artifact.",
       "narration": "Watch the mouth and eyes follow every word, then render on GitHub Actions."
     }
   ]

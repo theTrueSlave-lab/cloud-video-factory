@@ -5,9 +5,10 @@ from __future__ import annotations
 import io
 import math
 import re
+from pathlib import Path
 
 import cairosvg
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 BG_THEMES = ("studio_dark", "classroom", "cyber_grid", "outdoor_sky")
 CAMERAS = ("zoom_in", "zoom_out", "pan_left", "pan_right", "static")
@@ -54,7 +55,7 @@ def _studio_dark(w, h):
 def _classroom(w, h):
     bx, by, bw, bh = w * 0.16, h * 0.10, w * 0.68, h * 0.32
     chalk = "".join(f'<path d="M {bx + 50:.0f} {by + 70 + i * 46:.0f} q 60 -18 120 0 t 120 0 t 120 0" fill="none" stroke="#e7f5e9" stroke-width="4" opacity="{0.35 - i * 0.05:.2f}" stroke-linecap="round"/>' for i in range(5))
-    far = f'''<defs><linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f6ecd9"/><stop offset="100%" stop-color="#e7d7bd"/></linearGradient></defs><rect width="{w}" height="{h}" fill="url(#wall)"/><rect x="{bx - 16:.0f}" y="{by - 16:.0f}" width="{bw + 32:.0f}" height="{bh + 32:.0f}" rx="18" fill="#8b5e34"/><rect x="{bx:.0f}" y="{by:.0f}" width="{bw:.0f}" height="{bh:.0f}" rx="8" fill="#21443a"/>{chalk}<circle cx="{bx + bw - 60:.0f}" cy="{by + 70:.0f}" r="36" fill="none" stroke="#f8fafc" stroke-width="5" opacity="0.7"/><rect x="{w * 0.10:.0f}" y="{h * 0.50:.0f}" width="{w * 0.13:.0f}" height="{h * 0.10:.0f}" rx="6" fill="#fef3c7" stroke="#d6b98c" stroke-width="4"/>'''
+    far = f'''<defs><linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f6ecd9"/><stop offset="100%" stop-color="#e7d7bd"/></linearGradient></defs><rect width="{w}" height="{h}" fill="url(#wall)"/><rect x="{bx - 16:.0f}" y="{by - 16:.0f}" width="{bw + 32:.0f}" height="{bh + 32:.0f}" rx="18" fill="#8b5e34"/><rect x="{bx:.0f}" y="{by:.0f}" width="{bw:.0f}" height="{bh:.0f}" rx="8" fill="#21443a"/>{chalk}<circle cx="{bx + bw - 70:.0f}" cy="{by + bh - 64:.0f}" r="28" fill="none" stroke="#f8fafc" stroke-width="4" opacity="0.55"/><rect x="{w * 0.10:.0f}" y="{h * 0.50:.0f}" width="{w * 0.13:.0f}" height="{h * 0.10:.0f}" rx="6" fill="#fef3c7" stroke="#d6b98c" stroke-width="4"/>'''
     books = "".join(f'<rect x="{70 + (i % 5) * 34}" y="{h * 0.42 - (i % 4) * 30:.0f}" width="24" height="{40 + (i % 4) * 30}" rx="3" fill="{["#ef4444", "#f59e0b", "#22c55e", "#3b82f6", "#a855f7"][i % 5]}"/>' for i in range(15))
     mid = f'''<rect x="40" y="{h * 0.44:.0f}" width="{w * 0.18:.0f}" height="18" fill="#a16207"/>{books}<rect x="{w * 0.40:.0f}" y="{h * 0.52:.0f}" width="{w * 0.22:.0f}" height="{h * 0.12:.0f}" rx="8" fill="#d6b98c" stroke="#92400e" stroke-width="4"/><rect x="{w * 0.44:.0f}" y="{h * 0.60:.0f}" width="12" height="{h * 0.14:.0f}" fill="#92400e"/><rect x="{w * 0.72:.0f}" y="{h * 0.52:.0f}" width="{w * 0.20:.0f}" height="{h * 0.12:.0f}" rx="8" fill="#d6b98c" stroke="#92400e" stroke-width="4"/>'''
     near = f'''<defs><linearGradient id="desk" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#b97a3a"/><stop offset="100%" stop-color="#7c4a21"/></linearGradient></defs><rect x="-20" y="{h * 0.80:.0f}" width="{w + 40}" height="{h * 0.2:.0f}" fill="url(#desk)"/><rect x="{w * 0.18:.0f}" y="{h * 0.72:.0f}" width="{w * 0.26:.0f}" height="{h * 0.09:.0f}" rx="6" fill="#fffdf5" transform="rotate(-4 {w * 0.31:.0f} {h * 0.76:.0f})"/><rect x="{w * 0.55:.0f}" y="{h * 0.74:.0f}" width="{w * 0.22:.0f}" height="18" rx="9" fill="#fbbf24" transform="rotate(6 {w * 0.66:.0f} {h * 0.75:.0f})"/><circle cx="{w * 0.84:.0f}" cy="{h * 0.72:.0f}" r="26" fill="#ef4444"/>'''
@@ -72,7 +73,7 @@ def _cyber_grid(w, h):
 
 def _outdoor_sky(w, h):
     clouds = "".join(f'<g opacity="0.9" transform="translate({x:.0f} {y:.0f})"><ellipse rx="70" ry="30" fill="#fff"/><ellipse cx="55" cy="8" rx="55" ry="24" fill="#fff"/><ellipse cx="-55" cy="10" rx="45" ry="20" fill="#fff"/></g>' for x, y in ((w * 0.2, h * 0.12), (w * 0.7, h * 0.18), (w * 0.45, h * 0.07)))
-    far = f'''<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#38bdf8"/><stop offset="70%" stop-color="#bae6fd"/><stop offset="100%" stop-color="#e0f2fe"/></linearGradient></defs><rect width="{w}" height="{h}" fill="url(#sky)"/><circle cx="{w * 0.78:.0f}" cy="{h * 0.10:.0f}" r="{w * 0.07:.0f}" fill="#fff7cc"/><circle cx="{w * 0.78:.0f}" cy="{h * 0.10:.0f}" r="{w * 0.11:.0f}" fill="#fff7cc" opacity="0.25"/>{clouds}'''
+    far = f'''<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#38bdf8"/><stop offset="70%" stop-color="#bae6fd"/><stop offset="100%" stop-color="#e0f2fe"/></linearGradient></defs><rect width="{w}" height="{h}" fill="url(#sky)"/><circle cx="{w * 0.29:.0f}" cy="{h * 0.165:.0f}" r="{w * 0.07:.0f}" fill="#fff7cc"/><circle cx="{w * 0.29:.0f}" cy="{h * 0.165:.0f}" r="{w * 0.11:.0f}" fill="#fff7cc" opacity="0.25"/>{clouds}'''
     trees = "".join(f'<g transform="translate({x:.0f} {y:.0f})"><rect x="-8" y="0" width="16" height="60" rx="6" fill="#7c4a21"/><circle cy="-14" r="38" fill="#15803d"/><circle cx="-26" cy="6" r="26" fill="#166534"/><circle cx="26" cy="4" r="24" fill="#166534"/></g>' for x, y in ((w * 0.12, h * 0.60), (w * 0.86, h * 0.58), (w * 0.30, h * 0.56)))
     mid = f'''<ellipse cx="{w * 0.18:.0f}" cy="{h * 0.62:.0f}" rx="{w * 0.55:.0f}" ry="{h * 0.11:.0f}" fill="#4ade80"/><ellipse cx="{w * 0.82:.0f}" cy="{h * 0.64:.0f}" rx="{w * 0.60:.0f}" ry="{h * 0.12:.0f}" fill="#22c55e"/><ellipse cx="{w * 0.5:.0f}" cy="{h * 0.68:.0f}" rx="{w * 0.75:.0f}" ry="{h * 0.10:.0f}" fill="#16a34a"/>{trees}'''
     flowers = "".join(f'<circle cx="{(i * 211) % w}" cy="{h * 0.86 + (i % 5) * 18:.0f}" r="6" fill="{"#f472b6" if i % 2 else "#fbbf24"}"/>' for i in range(24))
@@ -227,3 +228,88 @@ def character_svg(emotion="neutral", mouth="closed", blink=False, t=0.0):
 def render_character(emotion="neutral", mouth="closed", blink=False, t=0.0, render_width=600):
     height = round(render_width * CHAR_VIEW_H / CHAR_VIEW_W)
     return render_svg(character_svg(emotion, mouth, blink, t), render_width, height)
+
+
+HEADER_FONTS = [
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+    "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf",
+    "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
+    "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+]
+_FONTS = {}
+ACCENT = (34, 211, 238)
+
+
+def _font(size):
+    if size not in _FONTS:
+        font = None
+        for path in HEADER_FONTS:
+            if Path(path).exists():
+                font = ImageFont.truetype(path, size)
+                break
+        if font is None:
+            try:
+                font = ImageFont.load_default(size=size)
+            except TypeError:
+                font = ImageFont.load_default()
+        _FONTS[size] = font
+    return _FONTS[size]
+
+
+def render_header_badge(label):
+    """Per-scene glass header badge with an accent tick."""
+    font = _font(38)
+    pill_w = int(font.getlength(label)) + 92
+    pill_h = 66
+    img = Image.new("RGBA", (pill_w, pill_h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    draw.rounded_rectangle((0, 0, pill_w - 1, pill_h - 1), radius=pill_h // 2,
+                           fill=(8, 12, 22, 195), outline=(255, 255, 255, 42), width=2)
+    draw.rounded_rectangle((22, pill_h // 2 - 4, 42, pill_h // 2 + 4), radius=4,
+                           fill=ACCENT + (255,))
+    draw.text((56, pill_h // 2 - 1), label, font=font, fill=(240, 248, 255, 255), anchor="lm")
+    return img
+
+
+def wrap_text(text, font, max_width, max_lines=2):
+    words = text.split()
+    lines, current = [], ""
+    for word in words:
+        candidate = f"{current} {word}".strip()
+        if current and font.getlength(candidate) > max_width:
+            lines.append(current)
+            current = word
+        else:
+            current = candidate
+    if current:
+        lines.append(current)
+    if len(lines) > max_lines:
+        lines = lines[:max_lines]
+        lines[-1] = lines[-1].rstrip() + " ..."
+    return lines
+
+
+def render_prop_card(header, body="", width=780):
+    """Sleek glass card: bold header, accent bar, wrapped text and waveform."""
+    header_font, body_font = _font(46), _font(29)
+    padding, text_x = 38, 74
+    lines = wrap_text(body, body_font, width - text_x - padding) if body else []
+    height = 164 + len(lines) * 42
+    img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    draw.rounded_rectangle((0, 0, width - 1, height - 1), radius=36,
+                           fill=(10, 16, 28, 132), outline=(255, 255, 255, 48), width=2)
+    draw.rounded_rectangle((padding, 32, padding + 8, 90), radius=4, fill=ACCENT + (255,))
+    draw.text((text_x, 38), header, font=header_font, fill=(248, 250, 252, 255))
+    y = 110
+    for line in lines:
+        draw.text((text_x, y), line, font=body_font, fill=(148, 163, 184, 255))
+        y += 42
+    bars_y = height - 26
+    for i in range(24):
+        bar_h = 6 + int(12 * abs(math.sin(i * 1.7 + 0.4)))
+        x = text_x + i * 14
+        draw.rounded_rectangle((x, bars_y - bar_h, x + 6, bars_y), radius=3,
+                               fill=ACCENT + (80 + (i % 4) * 35,))
+    return img

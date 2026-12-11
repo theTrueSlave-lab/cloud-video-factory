@@ -33,6 +33,7 @@ CHAR_RENDER_W = 600
 MARGIN = 140
 WORLD_W, WORLD_H = WIDTH + 2 * MARGIN, HEIGHT + 2 * MARGIN
 CAPTION_CENTER_Y = 0.85
+CAPTION_SAFE_SHIFT = 110
 WORDS_PER_SECOND = 2.6
 
 ROOT = Path(__file__).resolve().parent
@@ -43,7 +44,6 @@ NARRATION_PATH = OUT_DIR / "narration.wav"
 VIDEO_PATH = OUT_DIR / "final_video.mp4"
 
 ACCENT = (34, 211, 238, 255)
-TITLE_COLOR = (248, 250, 252, 255)
 PAST_COLOR = (226, 232, 240, 255)
 FUTURE_COLOR = (148, 163, 184, 255)
 
@@ -252,7 +252,6 @@ class SceneAssets:
         self.output_scale = output_scale
         self.scene = scene
         self.timeline = scene_timeline
-        self.title = title
         self.words = scene_timeline["words"]
         self.starts = [word["start"] for word in self.words]
         self.emotion = scene.get("character_emotion", "neutral")
@@ -271,11 +270,16 @@ class SceneAssets:
         ]
         self.caption_font = load_font(BOLD_FONTS, CAPTION_FONT_SIZE)
         self.caption_lines = layout_caption_lines(self.words, self.caption_font, WIDTH - 200)
-        self.title_font = load_font(BOLD_FONTS, 72)
-        self.badge_font = load_font(BOLD_FONTS, 42)
+        index = scene_timeline.get("index", 0)
+        self.header_label = title if index == 0 else (
+            scene.get("section_title") or scene.get("prop_label") or title)
+        self.header_badge = rig.render_header_badge(self.header_label)
+        self.prop_card = None
+        if self.prop_label:
+            self.prop_card = rig.render_prop_card(self.prop_label, scene.get("prop_text", ""))
         char_h = round(CHAR_RENDER_W * rig.CHAR_VIEW_H / rig.CHAR_VIEW_W)
         self.char_center_x = {"left": 0.30, "center": 0.50, "right": 0.70}.get(self.position, 0.5) * WIDTH
-        self.char_top = int(HEIGHT * 0.76) - char_h
+        self.char_top = int(HEIGHT * 0.72) - char_h
         self.char_render_width = CHAR_RENDER_W if layer_scale >= 1.0 else 320
 
     def _active_word_index(self, t):
@@ -294,25 +298,12 @@ class SceneAssets:
         frame.alpha_composite(char, (int(self.char_center_x - char.width / 2), self.char_top))
 
     def _draw_header(self, frame):
-        draw = ImageDraw.Draw(frame)
-        draw.text((WIDTH // 2, 150), self.title, font=self.title_font, fill=TITLE_COLOR, anchor="mm")
-        bar_w = 140
-        draw.rounded_rectangle(((WIDTH - bar_w) // 2, 214, (WIDTH + bar_w) // 2, 222), radius=4, fill=ACCENT)
+        frame.alpha_composite(self.header_badge, ((WIDTH - self.header_badge.width) // 2, 96))
 
-    def _draw_badge(self, frame):
-        if not self.prop_label:
+    def _draw_prop_card(self, frame):
+        if self.prop_card is None:
             return
-        pill_w = int(self.badge_font.getlength(self.prop_label)) + 68
-        pill_h = 74
-        x0, y0 = (WIDTH - pill_w) // 2, 300
-        overlay = Image.new("RGBA", (pill_w, pill_h), (0, 0, 0, 0))
-        ImageDraw.Draw(overlay).rounded_rectangle(
-            (0, 0, pill_w - 1, pill_h - 1), radius=pill_h // 2,
-            fill=(34, 211, 238, 26), outline=(34, 211, 238, 150), width=2)
-        frame.alpha_composite(overlay, (x0, y0))
-        ImageDraw.Draw(frame).text(
-            (WIDTH // 2, y0 + pill_h // 2 - 2), self.prop_label,
-            font=self.badge_font, fill=(224, 242, 254, 255), anchor="mm")
+        frame.alpha_composite(self.prop_card, ((WIDTH - self.prop_card.width) // 2, 310))
 
     def _draw_captions(self, frame, t):
         if not self.words or not self.caption_lines:
@@ -323,7 +314,7 @@ class SceneAssets:
         block_w = min(int(max(line["width"] for line in self.caption_lines)) + pad_x * 2, WIDTH - 80)
         block_h = line_height * len(self.caption_lines) + pad_y * 2
         x0 = (WIDTH - block_w) // 2
-        y0 = int(HEIGHT * CAPTION_CENTER_Y) - block_h // 2
+        y0 = int(HEIGHT * CAPTION_CENTER_Y) - CAPTION_SAFE_SHIFT - block_h // 2
         overlay = Image.new("RGBA", (block_w, block_h), (0, 0, 0, 0))
         ImageDraw.Draw(overlay).rounded_rectangle(
             (0, 0, block_w - 1, block_h - 1), radius=40,
@@ -364,7 +355,7 @@ class SceneAssets:
         frame = compose_background(self.layers, self.camera, local / duration, self.output_scale)
         self._draw_character(frame, t)
         self._draw_header(frame)
-        self._draw_badge(frame)
+        self._draw_prop_card(frame)
         self._draw_captions(frame, t)
         self._draw_progress(frame, global_progress)
         return frame
