@@ -34,6 +34,9 @@ MARGIN = 140
 WORLD_W, WORLD_H = WIDTH + 2 * MARGIN, HEIGHT + 2 * MARGIN
 CAPTION_CENTER_Y = 0.85
 CAPTION_SAFE_SHIFT = 110
+CAPTION_BOTTOM_MARGIN = 260
+CAPTION_WINDOW_WORDS = 8
+CAPTION_MAX_LINES = 2
 WORDS_PER_SECOND = 2.6
 
 ROOT = Path(__file__).resolve().parent
@@ -269,7 +272,6 @@ class SceneAssets:
             for svg, depth in rig.background_layers(self.bg_theme, WORLD_W, WORLD_H)
         ]
         self.caption_font = load_font(BOLD_FONTS, CAPTION_FONT_SIZE)
-        self.caption_lines = layout_caption_lines(self.words, self.caption_font, WIDTH - 200)
         index = scene_timeline.get("index", 0)
         self.header_label = title if index == 0 else (
             scene.get("section_title") or scene.get("prop_label") or title)
@@ -292,10 +294,11 @@ class SceneAssets:
         if index >= 0:
             entry = self.words[index]
             mouth = rig.mouth_shape_at(t, entry["word"], entry["start"], entry["end"])
-        char = rig.render_character(self.emotion, mouth, rig.blink_at(t), t, render_width=self.char_render_width)
+        char = rig.render_character(self.emotion, mouth, rig.blink_at(t), render_width=self.char_render_width)
         if char.width != CHAR_RENDER_W:
             char = char.resize((CHAR_RENDER_W, round(CHAR_RENDER_W * rig.CHAR_VIEW_H / rig.CHAR_VIEW_W)), Image.BILINEAR)
-        frame.alpha_composite(char, (int(self.char_center_x - char.width / 2), self.char_top))
+        bob = int(round(rig.idle_motion(t)["bob_y"]))
+        frame.alpha_composite(char, (int(self.char_center_x - char.width / 2), self.char_top + bob))
 
     def _draw_header(self, frame):
         frame.alpha_composite(self.header_badge, ((WIDTH - self.header_badge.width) // 2, 96))
@@ -305,16 +308,36 @@ class SceneAssets:
             return
         frame.alpha_composite(self.prop_card, ((WIDTH - self.prop_card.width) // 2, 310))
 
+    def _caption_window(self, active):
+        anchor = max(active, 0)
+        size = CAPTION_WINDOW_WORDS
+        start = max(0, min(anchor - size // 2, len(self.words) - size))
+        while size > 1:
+            end = min(len(self.words), start + size)
+            lines = layout_caption_lines(self.words[start:end], self.caption_font, WIDTH - 200)
+            if len(lines) <= CAPTION_MAX_LINES:
+                break
+            size -= 1
+            start = max(0, min(anchor - size // 2, len(self.words) - size))
+        else:
+            end = start + 1
+            lines = layout_caption_lines(self.words[start:end], self.caption_font, WIDTH - 200)
+        for line in lines:
+            for item in line["words"]:
+                item["idx"] += start
+        return lines
+
     def _draw_captions(self, frame, t):
-        if not self.words or not self.caption_lines:
+        if not self.words:
             return
         active = self._active_word_index(t)
+        caption_lines = self._caption_window(active)
         line_height = int(CAPTION_FONT_SIZE * 1.5)
         pad_x, pad_y = 48, 34
-        block_w = min(int(max(line["width"] for line in self.caption_lines)) + pad_x * 2, WIDTH - 80)
-        block_h = line_height * len(self.caption_lines) + pad_y * 2
+        block_w = min(int(max(line["width"] for line in caption_lines)) + pad_x * 2, WIDTH - 80)
+        block_h = line_height * len(caption_lines) + pad_y * 2
         x0 = (WIDTH - block_w) // 2
-        y0 = int(HEIGHT * CAPTION_CENTER_Y) - CAPTION_SAFE_SHIFT - block_h // 2
+        y0 = HEIGHT - CAPTION_BOTTOM_MARGIN - block_h
         overlay = Image.new("RGBA", (block_w, block_h), (0, 0, 0, 0))
         ImageDraw.Draw(overlay).rounded_rectangle(
             (0, 0, block_w - 1, block_h - 1), radius=40,
@@ -322,7 +345,7 @@ class SceneAssets:
         frame.alpha_composite(overlay, (x0, y0))
         draw = ImageDraw.Draw(frame)
         y = y0 + pad_y
-        for line in self.caption_lines:
+        for line in caption_lines:
             x = (WIDTH - line["width"]) / 2
             for item in line["words"]:
                 entry = self.words[item["idx"]]

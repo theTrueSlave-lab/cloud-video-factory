@@ -64,7 +64,7 @@ def _classroom(w, h):
 
 def _cyber_grid(w, h):
     stars = "".join(f'<circle cx="{(i * 137) % w}" cy="{(i * 89) % int(h * 0.55)}" r="{1.5 + i % 3}" fill="#e0f2fe" opacity="{0.25 + 0.15 * (i % 4):.2f}"/>' for i in range(60))
-    far = f'''<defs><linearGradient id="cbg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#07001a"/><stop offset="60%" stop-color="#1c0a3d"/><stop offset="100%" stop-color="#35105e"/></linearGradient><linearGradient id="sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ffd166"/><stop offset="100%" stop-color="#ff5d8f"/></linearGradient></defs><rect width="{w}" height="{h}" fill="url(#cbg)"/>{stars}<circle cx="{w // 2}" cy="{h * 0.40:.0f}" r="{w * 0.17:.0f}" fill="url(#sun)" opacity="0.9"/>'''
+    far = f'''<defs><linearGradient id="cbg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#07001a"/><stop offset="60%" stop-color="#1c0a3d"/><stop offset="100%" stop-color="#35105e"/></linearGradient><linearGradient id="sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ffd166"/><stop offset="100%" stop-color="#ff5d8f"/></linearGradient></defs><rect width="{w}" height="{h}" fill="url(#cbg)"/>{stars}<circle cx="{w * 0.20:.0f}" cy="{h * 0.13:.0f}" r="{w * 0.08:.0f}" fill="url(#sun)" opacity="0.85"/>'''
     towers = "".join(f'<rect x="{x}" y="{h * 0.60 - 60 - (i % 4) * 40:.0f}" width="{60 + (i % 3) * 24}" height="{60 + (i % 4) * 40}" fill="#12032b" stroke="#7c3aed" stroke-width="1.5"/>' for i, x in enumerate(range(-30, w, 96)))
     mid = f'''{towers}<rect x="0" y="{h * 0.60:.0f}" width="{w}" height="4" fill="#22d3ee" opacity="0.5"/><rect x="0" y="{h * 0.60 + 4:.0f}" width="{w}" height="{h * 0.06:.0f}" fill="#22d3ee" opacity="0.08"/>'''
     near = f'''{_grid_floor(w, h, h * 0.62, "#22d3ee", 0.25)}<rect x="0" y="0" width="14" height="{h}" fill="#22d3ee" opacity="0.35"/><rect x="{w - 14}" y="0" width="14" height="{h}" fill="#a855f7" opacity="0.35"/>'''
@@ -225,9 +225,16 @@ def character_svg(emotion="neutral", mouth="closed", blink=False, t=0.0):
 </svg>'''
 
 
+_CHAR_CACHE = {}
+
+
 def render_character(emotion="neutral", mouth="closed", blink=False, t=0.0, render_width=600):
-    height = round(render_width * CHAR_VIEW_H / CHAR_VIEW_W)
-    return render_svg(character_svg(emotion, mouth, blink, t), render_width, height)
+    """Return a cached RGBA render keyed by (emotion, mouth, blink, scale); apply idle_motion when compositing."""
+    key = (emotion, mouth, bool(blink), int(render_width))
+    if key not in _CHAR_CACHE:
+        height = round(render_width * CHAR_VIEW_H / CHAR_VIEW_W)
+        _CHAR_CACHE[key] = render_svg(character_svg(emotion, mouth, bool(blink), 0.0), render_width, height)
+    return _CHAR_CACHE[key]
 
 
 HEADER_FONTS = [
