@@ -294,7 +294,7 @@ def render_prop_card(header, body="", width=780):
     """Sleek glass card: bold header, accent bar, wrapped text and waveform."""
     header_font, body_font = _font(46), _font(29)
     padding, text_x = 38, 74
-    lines = wrap_text(body, body_font, width - text_x - padding) if body else []
+    lines = wrap_text(body, body_font, width - text_x - padding, max_lines=3) if body else []
     height = 164 + len(lines) * 42
     img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)

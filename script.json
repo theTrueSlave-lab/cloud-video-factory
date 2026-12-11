@@ -1,39 +1,73 @@
 {
-  "title": "Cloud Video Factory",
+  "title": "Why Public Wi-Fi Is a Trap",
   "voice": "en-US-AndrewNeural",
   "fps": 30,
   "scenes": [
     {
-      "id": "intro",
-      "bg_theme": "studio_dark",
+      "id": "hook",
+      "section_title": "The Free Wi-Fi Trap",
+      "bg_theme": "cyber_grid",
       "camera": "zoom_in",
-      "character_emotion": "happy",
-      "character_position": "right",
-      "prop_label": "Python",
-      "prop_text": "Pillow draws, CairoSVG rasterizes, edge-tts speaks.",
-      "narration": "Welcome to Cloud Video Factory, where every frame is drawn by code."
+      "character_emotion": "shocked",
+      "character_position": "center",
+      "prop_label": "FREE AIRPORT WI-FI",
+      "prop_text": "One tap connects your phone. Someone across the room just became your router.",
+      "narration": "Connecting to free airport or cafe Wi-Fi might be handing a stranger a live feed of your phone."
     },
     {
-      "id": "svg_lesson",
-      "section_title": "The SVG Host",
-      "bg_theme": "classroom",
+      "id": "evil_twin",
+      "section_title": "Evil Twin Hotspot",
+      "bg_theme": "studio_dark",
       "camera": "pan_right",
       "character_emotion": "serious",
       "character_position": "left",
-      "prop_label": "CairoSVG",
-      "prop_text": "Vector shapes become transparent RGBA layers.",
-      "narration": "Our cartoon host is fully procedural SVG, rasterized with Cairo."
+      "prop_label": "FAKE ACCESS POINT",
+      "prop_text": "SSID: Cafe_Free_5G | Signal: 100% | Owner: Attacker Laptop",
+      "narration": "Attackers set up fake hotspots with identical names, tricking your phone into auto-connecting to their laptop instead of the real router."
     },
     {
-      "id": "finale",
-      "section_title": "Lip Sync & Render",
+      "id": "mitm_attack",
+      "section_title": "Man-in-the-Middle",
+      "bg_theme": "classroom",
+      "camera": "zoom_in",
+      "character_emotion": "serious",
+      "character_position": "right",
+      "prop_label": "PACKET INTERCEPTION",
+      "prop_text": "Phone -> Attacker -> Internet (Every unencrypted request is logged)",
+      "narration": "This is a man-in-the-middle attack. Every website you visit and every session token you send passes straight through their screen first."
+    },
+    {
+      "id": "https_limit",
+      "section_title": "What HTTPS Hides",
+      "bg_theme": "cyber_grid",
+      "camera": "pan_left",
+      "character_emotion": "neutral",
+      "character_position": "center",
+      "prop_label": "PADLOCK REALITY CHECK",
+      "prop_text": "Encrypted: Passwords & messages | Still Visible: Every domain & app you open",
+      "narration": "Even with the browser padlock, they still see every domain you visit, strip unencrypted links, and harvest login cookies."
+    },
+    {
+      "id": "three_rules",
+      "section_title": "3-Step Defense",
       "bg_theme": "outdoor_sky",
       "camera": "zoom_out",
-      "character_emotion": "shocked",
+      "character_emotion": "happy",
+      "character_position": "left",
+      "prop_label": "LOCKDOWN CHECKLIST",
+      "prop_text": "1. Disable Auto-Join  2. Flip on a trusted VPN  3. Use mobile data for banking",
+      "narration": "Protect yourself in ten seconds: turn off auto-join Wi-Fi, switch on a trusted VPN, and never open banking apps on public networks."
+    },
+    {
+      "id": "cta",
+      "section_title": "Stay Sharp",
+      "bg_theme": "studio_dark",
+      "camera": "zoom_in",
+      "character_emotion": "happy",
       "character_position": "center",
-      "prop_label": "GitHub Actions",
-      "prop_text": "Raw frames pipe into FFmpeg; the MP4 ships as an artifact.",
-      "narration": "Watch the mouth and eyes follow every word, then render on GitHub Actions."
+      "prop_label": "NEXT EPISODE",
+      "prop_text": "Follow for 60-second tech and cybersecurity breakdowns every week.",
+      "narration": "Share this with someone who connects to every open hotspot, and follow for more sixty-second tech breakdowns."
     }
   ]
 }
