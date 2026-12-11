@@ -188,7 +188,44 @@ def _mouth(shape, emotion):
             f'<ellipse cx="{cx}" cy="{cy + 20}" rx="18" ry="9" fill="{TONGUE}"/>')
 
 
-def character_svg(emotion="neutral", mouth="closed", blink=False, t=0.0):
+def _arm(path):
+    return (f'<path d="{path}" fill="none" stroke="#12617a" stroke-width="59" stroke-linecap="round"/>'
+            f'<path d="{path}" fill="none" stroke="url(#shirt)" stroke-width="50" stroke-linecap="round"/>')
+
+
+def _hand(x, y, angle=0, gesture="rest"):
+    fingers = {
+        "point": '<path d="M -5 -10 V -57 Q -5 -68 4 -68 Q 13 -68 13 -57 V -10 Z"/>',
+        "palm": '<path d="M -22 -2 L -33 -17 Q -36 -26 -28 -27 L -15 -16 L -18 -39 '
+                'Q -17 -48 -10 -45 L -3 -29 L 1 -48 Q 7 -54 12 -47 L 11 -27 '
+                'L 20 -40 Q 28 -44 31 -36 L 23 -8 Z"/>',
+    }.get(gesture, "")
+    return (f'<g transform="translate({x} {y}) rotate({angle})" fill="url(#skin)" '
+            f'stroke="{SKIN_SHADE}" stroke-width="3">{fingers}'
+            '<ellipse rx="24" ry="25"/><path d="M -13 2 Q -8 -10 2 -8" fill="none"/></g>')
+
+
+def _arms(pose):
+    left = _arm("M 171 514 Q 133 569 138 681") + _hand(138, 709, 15)
+    right = _arm("M 389 514 Q 427 569 422 681") + _hand(422, 709, -15)
+    if pose == "pointing_up":
+        right = _arm("M 389 514 Q 475 614 484 510 Q 489 455 475 406") + _hand(475, 386, -8, "point")
+    elif pose == "holding_phone":
+        right = (_arm("M 389 514 Q 451 614 426 633 Q 400 652 351 579")
+                 + '<g transform="rotate(12 350 548)"><rect x="321" y="488" width="58" height="118" '
+                   'rx="12" fill="#111827" stroke="#a5f3fc" stroke-width="4"/>'
+                   '<rect x="329" y="507" width="42" height="77" rx="4" fill="#38bdf8"/>'
+                   '<circle cx="350" cy="595" r="4" fill="#e0f2fe"/></g>' + _hand(363, 584, -38))
+    elif pose == "shrug":
+        left = _arm("M 171 514 Q 123 619 91 588 Q 67 568 65 508") + _hand(62, 479, -56, "palm")
+        right = _arm("M 389 514 Q 437 619 469 588 Q 493 568 495 508") + _hand(498, 479, 56, "palm")
+    elif pose == "crossed":
+        left = _arm("M 171 514 Q 137 617 186 621 Q 257 622 351 559") + _hand(357, 550, 46)
+        right = _arm("M 389 514 Q 431 618 372 635 Q 298 647 209 593") + _hand(200, 589, -54)
+    return left + right
+
+
+def character_svg(emotion="neutral", mouth="closed", blink=False, t=0.0, pose="neutral"):
     motion = idle_motion(t)
     bob, tilt = motion["bob_y"], motion["tilt"]
     cheeks = ""
@@ -203,10 +240,7 @@ def character_svg(emotion="neutral", mouth="closed", blink=False, t=0.0):
   <ellipse cx="280" cy="726" rx="190" ry="26" fill="#000000" opacity="0.28"/>
   <path d="M 148 742 L 148 566 Q 148 440 280 428 Q 412 440 412 566 L 412 742 Z" fill="url(#shirt)"/>
   <path d="M 220 432 L 280 500 L 340 432 Q 310 424 280 424 Q 250 424 220 432 Z" fill="#e0f7fa" opacity="0.9"/>
-  <rect x="112" y="520" width="52" height="190" rx="26" fill="url(#shirt)"/>
-  <rect x="396" y="520" width="52" height="190" rx="26" fill="url(#shirt)"/>
-  <circle cx="138" cy="722" r="28" fill="url(#skin)"/>
-  <circle cx="422" cy="722" r="28" fill="url(#skin)"/>
+  {_arms(pose)}
   <rect x="252" y="352" width="56" height="86" rx="22" fill="{SKIN_SHADE}"/>
   <g transform="translate(0 {bob:.2f}) rotate({tilt:.2f} 280 250)">
     <ellipse cx="152" cy="262" rx="24" ry="32" fill="url(#skin)"/>
@@ -228,12 +262,12 @@ def character_svg(emotion="neutral", mouth="closed", blink=False, t=0.0):
 _CHAR_CACHE = {}
 
 
-def render_character(emotion="neutral", mouth="closed", blink=False, t=0.0, render_width=600):
-    """Return a cached RGBA render keyed by (emotion, mouth, blink, scale); apply idle_motion when compositing."""
-    key = (emotion, mouth, bool(blink), int(render_width))
+def render_character(emotion="neutral", mouth="closed", blink=False, t=0.0, render_width=600, pose="neutral"):
+    """Return a cached RGBA pose; apply idle motion when compositing."""
+    key = (emotion, mouth, bool(blink), pose, int(render_width))
     if key not in _CHAR_CACHE:
         height = round(render_width * CHAR_VIEW_H / CHAR_VIEW_W)
-        _CHAR_CACHE[key] = render_svg(character_svg(emotion, mouth, bool(blink), 0.0), render_width, height)
+        _CHAR_CACHE[key] = render_svg(character_svg(emotion, mouth, bool(blink), pose=pose), render_width, height)
     return _CHAR_CACHE[key]
 
 
@@ -279,6 +313,14 @@ def render_header_badge(label):
     return img
 
 
+def _fit_line(text, font, width):
+    if font.getlength(text) <= width:
+        return text
+    while text and font.getlength(text + "…") > width:
+        text = text[:-1]
+    return text.rstrip() + "…"
+
+
 def wrap_text(text, font, max_width, max_lines=2):
     words = text.split()
     lines, current = [], ""
@@ -292,31 +334,135 @@ def wrap_text(text, font, max_width, max_lines=2):
     if current:
         lines.append(current)
     if len(lines) > max_lines:
-        lines = lines[:max_lines]
-        lines[-1] = lines[-1].rstrip() + " ..."
-    return lines
+        lines = lines[:max_lines - 1] + [" ".join(lines[max_lines - 1:])]
+    return [_fit_line(line, font, max_width) for line in lines]
 
 
-def render_prop_card(header, body="", width=780):
-    """Sleek glass card: bold header, accent bar, wrapped text and waveform."""
-    header_font, body_font = _font(46), _font(29)
-    padding, text_x = 38, 74
-    lines = wrap_text(body, body_font, width - text_x - padding, max_lines=3) if body else []
-    height = 164 + len(lines) * 42
-    img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+def _network_flow(width, progress):
+    left, center, right = width * 0.14, width * 0.50, width * 0.86
+    packet_x = left + (right - left) * progress
+    arrows = "".join(f'<path d="M {x - 6} 66 l 7 7 -7 7"/>' for x in ((left + center) / 2, (center + right) / 2))
+    art = f'''
+    <g fill="none" stroke="#4a799d" stroke-width="3" stroke-linejoin="round">
+      <path d="M {left} 73 H {right}" stroke-dasharray="6 8"/>{arrows}
+      <path d="M {left} 59 V 73 M {center} 59 V 73 M {right} 59 V 73"/>
+    </g>
+    <g fill="#12283d" stroke="#67e8f9" stroke-width="3" stroke-linejoin="round">
+      <g transform="translate({left} 0)">
+        <rect x="-16" y="6" width="32" height="50" rx="7"/>
+        <path d="M -4 47 H 4" stroke-linecap="round"/>
+      </g>
+      <g transform="translate({center} 0)" stroke="#fbbf24">
+        <rect x="-33" y="9" width="66" height="38" rx="5"/>
+        <path d="M -33 47 H 33 L 42 56 H -42 Z"/>
+        <path d="M -10 30 L -3 24 M -10 30 L -3 36 M 4 24 L 11 30 L 4 36" fill="none"/>
+      </g>
+      <path transform="translate({right} 0)" d="M -26 53 A 14 14 0 0 1 -27 25
+        A 21 21 0 0 1 13 19 A 17 17 0 1 1 25 53 Z"/>
+    </g>
+    <circle cx="{packet_x}" cy="73" r="16" fill="#22d3ee" opacity=".18"/>
+    <circle cx="{packet_x}" cy="73" r="10" fill="#22d3ee" opacity=".42"/>
+    <circle cx="{packet_x}" cy="73" r="5" fill="#ecfeff"/>'''
+    return render_svg(_svg(width, 92, art))
+
+
+def _warning_alert(progress):
+    pulse = 0.5 + 0.5 * math.sin(math.tau * progress * 3)
+    color = "#fb923c" if pulse < 0.55 else "#f87171"
+    bars = []
+    for i in range(5):
+        h = 6 + 19 * abs(math.sin(math.tau * progress * 2 + i * 0.85))
+        bars.append(f'<rect x="{27 + 18 * i}" y="{137 - h}" width="10" height="{h}" rx="5"/>')
+    art = f'''
+    <circle cx="68" cy="55" r="{42 + pulse * 10}" fill="{color}" opacity=".20"/>
+    <path d="M 64 16 Q 68 9 72 16 L 107 81 Q 112 91 101 91 H 35 Q 24 91 29 81 Z"
+          fill="#482432" stroke="{color}" stroke-width="4"/>
+    <rect x="64" y="39" width="8" height="25" rx="4" fill="#fef3c7"/>
+    <circle cx="68" cy="76" r="4.5" fill="#fef3c7"/>
+    <g fill="{color}">{''.join(bars)}</g>'''
+    return render_svg(_svg(136, 140, art))
+
+
+def _shield_check(progress):
+    shield = "M 68 8 Q 90 24 119 26 V 65 Q 116 101 68 130 Q 20 101 17 65 V 26 Q 46 24 68 8 Z"
+    fill = min(1, progress * 1.5) * 132
+    checks = ""
+    for path, length, start in (("M 41 62 L 59 79 L 95 43", 76, 0.22),
+                                ("M 94 105 L 105 115 L 125 94", 45, 0.54)):
+        shown = min(1, max(0, (progress - start) * 4)) * length
+        if shown:
+            checks += f'<path d="{path}" stroke-dasharray="{shown} {length}"/>'
+    art = f'''
+    <defs><clipPath id="shield"><path d="{shield}"/></clipPath>
+      <linearGradient id="fill" x2="0%" y2="100%"><stop stop-color="#22d3ee"/>
+        <stop offset="100%" stop-color="#10b981"/></linearGradient></defs>
+    <path d="{shield}" fill="#123044"/>
+    <rect y="{132 - fill}" width="136" height="{fill}" fill="url(#fill)" clip-path="url(#shield)" opacity=".75"/>
+    <path d="{shield}" fill="none" stroke="#5eead4" stroke-width="4"/>
+    <g fill="none" stroke="#ecfdf5" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">{checks}</g>'''
+    return render_svg(_svg(136, 140, art))
+
+
+def _checklist(draw, lines, font, progress, step):
+    spacing = 0.72 / max(4, len(lines))
+    radius = max(1, min(13, int(step / 3)))
+    for i, line in enumerate(lines):
+        fade = min(1, max(0, (progress - 0.06 - i * spacing) * 8))
+        if not fade:
+            continue
+        y = 112 + round(i * step + min(8, step / 5) * (1 - fade))
+        opacity = round(255 * fade)
+        draw.rounded_rectangle((55 - radius, y - radius, 55 + radius, y + radius),
+                               radius=radius // 2, fill=(20, 93, 90, opacity))
+        draw.line([(55 - radius * 0.55, y), (55 - radius * 0.15, y + radius * 0.4),
+                   (55 + radius * 0.55, y - radius * 0.4)],
+                  fill=(110, 231, 183, opacity), width=max(1, radius // 4))
+        draw.text((83, y), line, font=font, fill=(226, 232, 240, opacity), anchor="lm")
+
+
+def render_prop_card(header, body="", width=780, visual_type="card", progress=0.0):
+    """Composite a frame of the glass card and its animated diagram."""
+    progress = min(1.0, max(0.0, progress))
+    header_font, body_font = _font(42), _font(29)
+    side_icon = visual_type in ("warning_alert", "shield_check")
+    text_x, padding = (218 if side_icon else 42), 38
+    body_y = 220 if visual_type == "network_flow" else 126 if side_icon else 112
+    lines = wrap_text(body, body_font, width - text_x - padding, 2 if visual_type == "network_flow" else 3)
+    step = 43
+    if visual_type == "checklist":
+        items = [item.strip() for item in body.split("|") if item.strip()]
+        step = min(43, 129 / max(1, len(items) - 1))
+        body_font = _font(max(1, min(29, int(step * 0.72))))
+        lines = [_fit_line(item, body_font, width - 83 - padding) for item in items]
+    height = max(200, body_y + round(step * max(0, len(lines) - 1)) + 50, 264 if side_icon else 0)
+    img = Image.new("RGBA", (width, height))
     draw = ImageDraw.Draw(img)
     draw.rounded_rectangle((0, 0, width - 1, height - 1), radius=36,
-                           fill=(10, 16, 28, 132), outline=(255, 255, 255, 48), width=2)
-    draw.rounded_rectangle((padding, 32, padding + 8, 90), radius=4, fill=ACCENT + (255,))
-    draw.text((text_x, 38), header, font=header_font, fill=(248, 250, 252, 255))
-    y = 110
-    for line in lines:
-        draw.text((text_x, y), line, font=body_font, fill=(148, 163, 184, 255))
-        y += 42
-    bars_y = height - 26
-    for i in range(24):
-        bar_h = 6 + int(12 * abs(math.sin(i * 1.7 + 0.4)))
-        x = text_x + i * 14
-        draw.rounded_rectangle((x, bars_y - bar_h, x + 6, bars_y), radius=3,
-                               fill=ACCENT + (80 + (i % 4) * 35,))
+                           fill=(10, 16, 28, 224), outline=(123, 160, 185, 128), width=2)
+    draw.rounded_rectangle((38, 33, 45, 72), radius=4, fill=ACCENT + (255,))
+    draw.text((62, 53), _fit_line(header, header_font, width - 62 - padding), font=header_font,
+              fill=(248, 250, 252, 255), anchor="lm")
+    if visual_type == "network_flow":
+        diagram_w = width - 2 * padding
+        img.alpha_composite(_network_flow(diagram_w, progress), (padding, 90))
+        for fraction, name in ((0.14, "Phone"), (0.5, "Attacker Laptop"), (0.86, "Internet")):
+            draw.text((padding + fraction * diagram_w, 190), name, font=_font(22), anchor="mm",
+                      fill=(251, 191, 36, 255) if fraction == 0.5 else (165, 243, 252, 255))
+    elif side_icon:
+        icon = _warning_alert(progress) if visual_type == "warning_alert" else _shield_check(progress)
+        img.alpha_composite(icon, (45, 102))
+    if visual_type == "checklist":
+        overlay = Image.new("RGBA", img.size)
+        _checklist(ImageDraw.Draw(overlay), lines, body_font, progress, step)
+        img.alpha_composite(overlay)
+    else:
+        for i, line in enumerate(lines):
+            draw.text((text_x, body_y + i * 43), line, font=body_font, anchor="lm", fill=(203, 213, 225, 255))
+        if not side_icon and visual_type != "network_flow":
+            end = width - padding
+            y = height - 30
+            draw.rounded_rectangle((text_x, y, end, y + 7), radius=4, fill=(45, 67, 87, 255))
+            if progress > 0:
+                draw.rounded_rectangle((text_x, y, text_x + progress * (end - text_x), y + 7),
+                                       radius=4, fill=ACCENT + (255,))
     return img

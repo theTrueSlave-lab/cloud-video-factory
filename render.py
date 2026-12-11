@@ -24,6 +24,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 import rig
+import sound
 
 WIDTH, HEIGHT = 1080, 1920
 DEFAULT_FPS = 30
@@ -44,6 +45,11 @@ SCRIPT_PATH = ROOT / "script.json"
 OUT_DIR = ROOT / "out"
 TIMINGS_PATH = OUT_DIR / "timings.json"
 NARRATION_PATH = OUT_DIR / "narration.wav"
+SOUND_PATH = OUT_DIR / "soundtrack.wav"
+AUDIO_MIX_FILTER = (
+    f"[1:a]aformat=sample_rates={sound.RATE}:channel_layouts=mono,volume=0.85[voice];"
+    "[voice][2:a]amix=inputs=2:duration=longest:normalize=0[audio]"
+)
 VIDEO_PATH = OUT_DIR / "final_video.mp4"
 
 ACCENT = (34, 211, 238, 255)
@@ -93,7 +99,8 @@ def load_script():
 
 def script_fingerprint(script):
     payload = json.dumps(
-        {"voice": script.get("voice"), "scenes": [scene["narration"] for scene in script["scenes"]]},
+        {"voice": script.get("voice"),
+         "scenes": [(scene["narration"], scene.get("duration")) for scene in script["scenes"]]},
         sort_keys=True,
     )
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
@@ -144,12 +151,13 @@ def probe_duration(path):
     return float(result.stdout.strip())
 
 
-def decode_to_wav(mp3_path, wav_path):
-    subprocess.run(
-        ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-         "-i", str(mp3_path), "-c:a", "pcm_s16le", str(wav_path)],
-        check=True,
-    )
+def decode_to_wav(mp3_path, wav_path, duration=None, tempo=1.0):
+    command = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(mp3_path)]
+    if duration is not None:
+        filters = [f"atempo={tempo:.8f}"] if tempo > 1.0 else []
+        filters.extend(("apad", f"atrim=duration={duration}"))
+        command += ["-af", ",".join(filters)]
+    subprocess.run(command + ["-c:a", "pcm_s16le", str(wav_path)], check=True)
 
 
 def concat_wavs(paths, target):
@@ -181,11 +189,11 @@ def estimate_timeline(script):
     scenes = []
     for index, scene in enumerate(script["scenes"]):
         tokens = scene["narration"].split()
-        duration = max(2.0, len(tokens) / WORDS_PER_SECOND + 0.5)
+        duration = float(scene.get("duration", max(2.0, len(tokens) / WORDS_PER_SECOND + 0.5)))
         scenes.append({
             "index": index, "id": scene.get("id", f"scene_{index + 1}"),
             "start": round(offset, 3), "end": round(offset + duration, 3),
-            "duration": round(duration, 3), "words": _even_words(tokens, offset, duration),
+            "duration": round(duration, 3), "words": _even_words(tokens, offset, min(duration, len(tokens) / WORDS_PER_SECOND)),
         })
         offset += duration
     return {"voice": script.get("voice"), "fps": int(script.get("fps", DEFAULT_FPS)),
@@ -212,17 +220,22 @@ def build_timeline(script):
     entries = []
     wav_paths = []
     for index, scene in enumerate(scenes):
+        mp3_path = OUT_DIR / f"scene_{index:02d}.mp3"
         wav_path = OUT_DIR / f"scene_{index:02d}.wav"
-        decode_to_wav(OUT_DIR / f"scene_{index:02d}.mp3", wav_path)
+        decode_to_wav(mp3_path, wav_path)
         wav_paths.append(wav_path)
-        duration = probe_duration(wav_path)
+        original_duration = probe_duration(wav_path)
+        duration = float(scene.get("duration", original_duration))
+        tempo = max(1.0, original_duration / duration)
+        if duration != original_duration:
+            decode_to_wav(mp3_path, wav_path, duration, tempo)
         words = []
         for word in words_by_scene[index]:
-            start = min(offset + word["start"], offset + duration)
-            end = min(offset + word["end"], offset + duration)
+            start = min(offset + word["start"] / tempo, offset + duration)
+            end = min(offset + word["end"] / tempo, offset + duration)
             words.append({"word": word["word"], "start": round(start, 3), "end": round(max(start, end), 3)})
         if not words:
-            words = _even_words(scene["narration"].split(), offset, duration)
+            words = _even_words(scene["narration"].split(), offset, min(duration, original_duration))
         entries.append({"index": index, "id": scene.get("id", f"scene_{index + 1}"),
                         "start": round(offset, 3), "end": round(offset + duration, 3),
                         "duration": round(duration, 3), "words": words})
@@ -264,7 +277,10 @@ class SceneAssets:
         if self.camera not in rig.CAMERAS:
             self.camera = "static"
         self.position = scene.get("character_position", "center")
+        self.pose = scene.get("pose", "neutral")
         self.prop_label = scene.get("prop_label")
+        self.prop_text = scene.get("prop_text", "")
+        self.visual_type = scene.get("visual_type", "card")
         theme = scene.get("bg_theme", "studio_dark")
         self.bg_theme = theme if theme in rig.BG_THEMES else "studio_dark"
         self.layers = [
@@ -276,9 +292,6 @@ class SceneAssets:
         self.header_label = title if index == 0 else (
             scene.get("section_title") or scene.get("prop_label") or title)
         self.header_badge = rig.render_header_badge(self.header_label)
-        self.prop_card = None
-        if self.prop_label:
-            self.prop_card = rig.render_prop_card(self.prop_label, scene.get("prop_text", ""))
         char_h = round(CHAR_RENDER_W * rig.CHAR_VIEW_H / rig.CHAR_VIEW_W)
         self.char_center_x = {"left": 0.30, "center": 0.50, "right": 0.70}.get(self.position, 0.5) * WIDTH
         self.char_top = int(HEIGHT * 0.72) - char_h
@@ -294,7 +307,8 @@ class SceneAssets:
         if index >= 0:
             entry = self.words[index]
             mouth = rig.mouth_shape_at(t, entry["word"], entry["start"], entry["end"])
-        char = rig.render_character(self.emotion, mouth, rig.blink_at(t), render_width=self.char_render_width)
+        char = rig.render_character(self.emotion, mouth, rig.blink_at(t), render_width=self.char_render_width,
+                                    pose=self.pose)
         if char.width != CHAR_RENDER_W:
             char = char.resize((CHAR_RENDER_W, round(CHAR_RENDER_W * rig.CHAR_VIEW_H / rig.CHAR_VIEW_W)), Image.BILINEAR)
         bob = int(round(rig.idle_motion(t)["bob_y"]))
@@ -303,10 +317,11 @@ class SceneAssets:
     def _draw_header(self, frame):
         frame.alpha_composite(self.header_badge, ((WIDTH - self.header_badge.width) // 2, 96))
 
-    def _draw_prop_card(self, frame):
-        if self.prop_card is None:
+    def _draw_prop_card(self, frame, progress):
+        if not self.prop_label:
             return
-        frame.alpha_composite(self.prop_card, ((WIDTH - self.prop_card.width) // 2, 310))
+        card = rig.render_prop_card(self.prop_label, self.prop_text, visual_type=self.visual_type, progress=progress)
+        frame.alpha_composite(card, ((WIDTH - card.width) // 2, 310))
 
     def _caption_window(self, active):
         anchor = max(active, 0)
@@ -366,7 +381,7 @@ class SceneAssets:
 
     def _draw_progress(self, frame, progress):
         draw = ImageDraw.Draw(frame)
-        margin, y = 80, HEIGHT - 44
+        margin, y = 80, int(HEIGHT * 0.72) + 22
         draw.rounded_rectangle((margin, y, WIDTH - margin, y + 6), radius=3, fill=(70, 80, 100, 255))
         filled = margin + (WIDTH - 2 * margin) * max(0.0, min(1.0, progress))
         if filled > margin:
@@ -374,11 +389,11 @@ class SceneAssets:
 
     def render_frame(self, t, global_progress):
         duration = self.timeline["duration"] or 1.0
-        local = min(max(t - self.timeline["start"], 0.0), duration)
-        frame = compose_background(self.layers, self.camera, local / duration, self.output_scale)
+        progress = min(1.0, max(0.0, (t - self.timeline["start"]) / duration))
+        frame = compose_background(self.layers, self.camera, progress, self.output_scale)
         self._draw_character(frame, t)
         self._draw_header(frame)
-        self._draw_prop_card(frame)
+        self._draw_prop_card(frame, progress)
         self._draw_captions(frame, t)
         self._draw_progress(frame, global_progress)
         return frame
@@ -409,15 +424,28 @@ def run_preview(script, timeline):
     print(f"preview: {len(script['scenes'])} scenes ({source} timeline, no audio/encoding)")
     title = script.get("title", "Untitled")
     started = time.perf_counter()
+    columns, gutter = 3, 12
+    tile_w, tile_h = WIDTH // 3, HEIGHT // 3
+    rows = math.ceil(len(script["scenes"]) / columns)
+    sheet = Image.new("RGB", (columns * tile_w + (columns + 1) * gutter,
+                              rows * tile_h + (rows + 1) * gutter), "#101827")
+    preview_progress = {"checklist": 0.76, "shield_check": 0.72, "network_flow": 0.68}
     for index, scene in enumerate(script["scenes"]):
         scene_timeline = timeline["scenes"][index]
         assets = SceneAssets(scene, scene_timeline, title, layer_scale=0.25, output_scale=0.4)
-        mid = (scene_timeline["start"] + scene_timeline["end"]) / 2
-        frame = assets.render_frame(mid, mid / max(0.001, timeline["total_duration"]))
+        progress = preview_progress.get(assets.visual_type, 0.5)
+        t = scene_timeline["start"] + scene_timeline["duration"] * progress
+        frame = assets.render_frame(t, t / max(0.001, timeline["total_duration"])).convert("RGB")
         path = OUT_DIR / f"preview_scene_{index}.png"
-        frame.convert("RGB").save(path, compress_level=0)
-        print(f"  {path} ({scene_timeline['id']} @ {mid:.2f}s)")
+        frame.save(path, compress_level=0)
+        row, column = divmod(index, columns)
+        sheet.paste(frame.resize((tile_w, tile_h), Image.LANCZOS),
+                    (gutter + column * (tile_w + gutter), gutter + row * (tile_h + gutter)))
+        print(f"  {path} ({scene_timeline['id']} @ {t:.2f}s)")
         del assets
+    sheet_path = OUT_DIR / "preview_sheet.jpg"
+    sheet.save(sheet_path, quality=92)
+    print(f"  {sheet_path}")
     print(f"preview rendered in {time.perf_counter() - started:.2f}s")
 
 
@@ -426,7 +454,8 @@ def stream_to_ffmpeg(total_frames, script, timeline, fps, smoke_test):
         "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
         "-f", "rawvideo", "-vcodec", "rawvideo", "-pix_fmt", "rgba",
         "-s", f"{WIDTH}x{HEIGHT}", "-r", str(fps), "-i", "pipe:0",
-        "-i", str(NARRATION_PATH),
+        "-i", str(NARRATION_PATH), "-i", str(SOUND_PATH),
+        "-filter_complex", AUDIO_MIX_FILTER, "-map", "0:v:0", "-map", "[audio]",
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
     ]
@@ -460,7 +489,7 @@ def stream_to_ffmpeg(total_frames, script, timeline, fps, smoke_test):
 def main():
     parser = argparse.ArgumentParser(description="Render a multi-scene vertical cartoon video.")
     group = parser.add_mutually_exclusive_group()
-    group.add_argument("--preview", action="store_true", help="render one midpoint PNG per scene")
+    group.add_argument("--preview", action="store_true", help="render one PNG per scene and a contact sheet")
     group.add_argument("--smoke-test", action="store_true", help="render only the first second (30 frames)")
     args = parser.parse_args()
 
@@ -478,6 +507,9 @@ def main():
     timeline = build_timeline(script)
     print(f"audio: {timeline['total_duration']:.2f}s across {len(timeline['scenes'])} scenes -> {NARRATION_PATH}")
     total_frames = fps if args.smoke_test else math.ceil((timeline["total_duration"] + TAIL_SECONDS) * fps)
+    sound.render_soundtrack(SOUND_PATH, total_frames / fps,
+                            boundaries=(scene["start"] for scene in timeline["scenes"][1:]),
+                            words=(word for scene in timeline["scenes"] for word in scene["words"]))
     print(f"rendering {total_frames} frames at {WIDTH}x{HEIGHT} @ {fps}fps ...")
     stream_to_ffmpeg(total_frames, script, timeline, fps, args.smoke_test)
     size_mb = VIDEO_PATH.stat().st_size / (1024 * 1024)
