@@ -300,7 +300,11 @@ def _font(size):
 
 def render_header_badge(label):
     """Per-scene glass header badge with an accent tick."""
-    font = _font(38)
+    font_size = 38
+    font = _font(font_size)
+    while font_size > 20 and font.getlength(label) + 92 > 1000:
+        font_size -= 1
+        font = _font(font_size)
     pill_w = int(font.getlength(label)) + 92
     pill_h = 66
     img = Image.new("RGBA", (pill_w, pill_h), (0, 0, 0, 0))
