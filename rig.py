@@ -427,9 +427,15 @@ def _checklist(draw, lines, font, progress, step):
 def render_prop_card(header, body="", width=780, visual_type="card", progress=0.0):
     """Composite a frame of the glass card and its animated diagram."""
     progress = min(1.0, max(0.0, progress))
-    header_font, body_font = _font(42), _font(29)
     side_icon = visual_type in ("warning_alert", "shield_check")
     text_x, padding = (218 if side_icon else 42), 38
+    header_size = 42
+    header_font = _font(header_size)
+    header_width = width - 62 - padding
+    while header_size > 24 and header_font.getlength(header) > header_width:
+        header_size -= 1
+        header_font = _font(header_size)
+    body_font = _font(29)
     body_y = 220 if visual_type == "network_flow" else 126 if side_icon else 112
     lines = wrap_text(body, body_font, width - text_x - padding, 2 if visual_type == "network_flow" else 3)
     step = 43
