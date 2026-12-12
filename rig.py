@@ -5,10 +5,11 @@ from __future__ import annotations
 import io
 import math
 import re
+from functools import partial
 from pathlib import Path
 
 import cairosvg
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageColor, ImageDraw, ImageFont
 
 BG_THEMES = ("studio_dark", "classroom", "cyber_grid", "outdoor_sky")
 CAMERAS = ("zoom_in", "zoom_out", "pan_left", "pan_right", "static")
@@ -16,6 +17,7 @@ EMOTIONS = ("neutral", "happy", "shocked", "serious")
 MOUTH_SHAPES = ("closed", "small", "open", "wide")
 
 CHAR_VIEW_W, CHAR_VIEW_H = 560, 760
+FULL_CHAR_VIEW_H, FULL_GROUND_Y = 1060, 1030
 BLINK_INTERVAL, BLINK_DURATION = 3.2, 0.12
 
 
@@ -107,9 +109,40 @@ def camera_transform(mode, progress):
 
 
 SKIN, SKIN_SHADE = "#f4c9a3", "#e2ab84"
+SHIRT, SHIRT_DARK, SHIRT_EDGE = "#22d3ee", "#0e7490", "#12617a"
+PANTS = "#435672"
 HAIR, HAIR_LIGHT = "#2b2438", "#3d3550"
 INK, MOUTH_DARK, TONGUE, BLUSH = "#241c2e", "#4a1d2b", "#e8798a", "#f0a3a3"
+SKIN_TONES = {"light": SKIN, "medium": "#c78e68", "dark": "#915d43"}
 VOWEL_TO_MOUTH = {"a": "wide", "o": "open", "e": "small", "i": "small", "u": "open", "y": "small"}
+
+
+def _color(value, default):
+    if isinstance(value, str):
+        try:
+            rgb = ImageColor.getcolor(value.strip(), "RGB")
+            if all(0 <= channel <= 255 for channel in rgb):
+                return "#{:02x}{:02x}{:02x}".format(*rgb)
+        except ValueError:
+            pass
+    return default
+
+
+def _shade(color, factor):
+    return "#{:02x}{:02x}{:02x}".format(*(round(channel * factor) for channel in ImageColor.getrgb(color)))
+
+
+def _character_style(appearance):
+    appearance = appearance or {}
+    skin = str(appearance.get("skin_tone") or "").strip().lower()
+    return (
+        _color(appearance.get("shirt_color"), SHIRT),
+        _color(appearance.get("pants_color"), PANTS),
+        _color(SKIN_TONES.get(skin, skin), SKIN),
+        str(appearance.get("hair_style") or "short").strip().lower(),
+        str(appearance.get("accessory") or "none").strip().lower(),
+        appearance.get("pants_style") == "shorts",
+    )
 
 
 def idle_motion(t):
@@ -188,12 +221,12 @@ def _mouth(shape, emotion):
             f'<ellipse cx="{cx}" cy="{cy + 20}" rx="18" ry="9" fill="{TONGUE}"/>')
 
 
-def _arm(path):
-    return (f'<path d="{path}" fill="none" stroke="#12617a" stroke-width="59" stroke-linecap="round"/>'
+def _arm(path, shirt_edge=SHIRT_EDGE):
+    return (f'<path d="{path}" fill="none" stroke="{shirt_edge}" stroke-width="59" stroke-linecap="round"/>'
             f'<path d="{path}" fill="none" stroke="url(#shirt)" stroke-width="50" stroke-linecap="round"/>')
 
 
-def _hand(x, y, angle=0, gesture="rest"):
+def _hand(x, y, angle=0, gesture="rest", skin_shade=SKIN_SHADE):
     fingers = {
         "point": '<path d="M -5 -10 V -57 Q -5 -68 4 -68 Q 13 -68 13 -57 V -10 Z"/>',
         "palm": '<path d="M -22 -2 L -33 -17 Q -36 -26 -28 -27 L -15 -16 L -18 -39 '
@@ -201,73 +234,163 @@ def _hand(x, y, angle=0, gesture="rest"):
                 'L 20 -40 Q 28 -44 31 -36 L 23 -8 Z"/>',
     }.get(gesture, "")
     return (f'<g transform="translate({x} {y}) rotate({angle})" fill="url(#skin)" '
-            f'stroke="{SKIN_SHADE}" stroke-width="3">{fingers}'
-            '<ellipse rx="24" ry="25"/><path d="M -13 2 Q -8 -10 2 -8" fill="none"/></g>')
+             f'stroke="{skin_shade}" stroke-width="3">{fingers}'
+             '<ellipse rx="24" ry="25"/><path d="M -13 2 Q -8 -10 2 -8" fill="none"/></g>')
 
 
-def _arms(pose):
-    left = _arm("M 171 514 Q 133 569 138 681") + _hand(138, 709, 15)
-    right = _arm("M 389 514 Q 427 569 422 681") + _hand(422, 709, -15)
+def _arms(pose, shirt_edge=SHIRT_EDGE, skin_shade=SKIN_SHADE):
+    arm = partial(_arm, shirt_edge=shirt_edge)
+    hand = partial(_hand, skin_shade=skin_shade)
+    left = arm("M 171 514 Q 133 569 138 681") + hand(138, 709, 15)
+    right = arm("M 389 514 Q 427 569 422 681") + hand(422, 709, -15)
     if pose == "pointing_up":
-        right = _arm("M 389 514 Q 475 614 484 510 Q 489 455 475 406") + _hand(475, 386, -8, "point")
+        right = arm("M 389 514 Q 475 614 484 510 Q 489 455 475 406") + hand(475, 386, -8, "point")
     elif pose == "holding_phone":
-        right = (_arm("M 389 514 Q 451 614 426 633 Q 400 652 351 579")
+        right = (arm("M 389 514 Q 451 614 426 633 Q 400 652 351 579")
                  + '<g transform="rotate(12 350 548)"><rect x="321" y="488" width="58" height="118" '
                    'rx="12" fill="#111827" stroke="#a5f3fc" stroke-width="4"/>'
                    '<rect x="329" y="507" width="42" height="77" rx="4" fill="#38bdf8"/>'
-                   '<circle cx="350" cy="595" r="4" fill="#e0f2fe"/></g>' + _hand(363, 584, -38))
+                   '<circle cx="350" cy="595" r="4" fill="#e0f2fe"/></g>' + hand(363, 584, -38))
     elif pose == "shrug":
-        left = _arm("M 171 514 Q 123 619 91 588 Q 67 568 65 508") + _hand(62, 479, -56, "palm")
-        right = _arm("M 389 514 Q 437 619 469 588 Q 493 568 495 508") + _hand(498, 479, 56, "palm")
+        left = arm("M 171 514 Q 123 619 91 588 Q 67 568 65 508") + hand(62, 479, -56, "palm")
+        right = arm("M 389 514 Q 437 619 469 588 Q 493 568 495 508") + hand(498, 479, 56, "palm")
     elif pose == "crossed":
-        left = _arm("M 171 514 Q 137 617 186 621 Q 257 622 351 559") + _hand(357, 550, 46)
-        right = _arm("M 389 514 Q 431 618 372 635 Q 298 647 209 593") + _hand(200, 589, -54)
+        left = arm("M 171 514 Q 137 617 186 621 Q 257 622 351 559") + hand(357, 550, 46)
+        right = arm("M 389 514 Q 431 618 372 635 Q 298 647 209 593") + hand(200, 589, -54)
     return left + right
 
 
-def character_svg(emotion="neutral", mouth="closed", blink=False, t=0.0, pose="neutral"):
+def _shoe(x, side):
+    return f'''<g transform="translate({x} {FULL_GROUND_Y}) scale({side} 1)">
+      <path d="M -37 -11 Q -36 -38 -30 -47 Q -3 -57 20 -39 L 48 -31 Q 67 -26 67 -11 V -8 H -37 Z"
+            fill="#1e293b" stroke="#111827" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M -37 -12 H 67 V -7 Q 67 0 59 0 H -29 Q -37 0 -37 -8 Z" fill="#f1f5f9"/>
+      <path d="M 1 -39 l 20 4 m -22 5 l 20 4" fill="none" stroke="#a5b4c8" stroke-width="4" stroke-linecap="round"/>
+    </g>'''
+
+
+def _lower_body(pose, pants_edge, shorts, skin_shade):
+    left, right, knee_y = {
+        "pointing_up": (206, 341, 845), "holding_phone": (226, 350, 855),
+        "shrug": (201, 359, 850), "crossed": (226, 334, 866),
+    }.get(pose, (216, 344, 853))
+    parts = [f'<ellipse cx="280" cy="{FULL_GROUND_Y}" rx="172" ry="19" fill="#000000" opacity="0.28"/>']
+    for side, hip, knee, ankle in ((-1, 217, left, 209), (1, 343, right, 351)):
+        if shorts:
+            parts.append(f'<path d="M {knee - 29} {knee_y - 15} L {ankle - 24} 995 H {ankle + 24} '
+                         f'L {knee + 29} {knee_y - 15} Z" fill="url(#skin)" stroke="{skin_shade}" stroke-width="4"/>')
+            hem = f'Q {knee} {knee_y + 23} {knee + 41} {knee_y}'
+        else:
+            hem = f'L {ankle - 32} 990 Q {ankle} 1006 {ankle + 32} 990 L {knee + 41} {knee_y}'
+        parts.append(f'<path d="M {hip - 51} 732 L {knee - 41} {knee_y} {hem} L {hip + 51} 732 Z" '
+                     f'fill="url(#pants)" stroke="{pants_edge}" stroke-width="5" stroke-linejoin="round"/>')
+        parts.append(f'<path d="M {knee - 22} {knee_y - 14} q 14 12 36 6" '
+                     f'fill="none" stroke="{pants_edge}" opacity="0.75" stroke-width="4" stroke-linecap="round"/>')
+        parts.append(_shoe(ankle, side))
+    parts.append('<path d="M 158 688 H 402 L 392 752 Q 376 776 328 772 L 280 760 L 232 772 '
+                 'Q 184 776 168 752 Z" fill="url(#pants)"/>')
+    return "".join(parts)
+
+
+def _hair(style):
+    if style in ("bald", "none"):
+        return ""
+    if style == "curly":
+        curls = ((169, 195, 32), (194, 149, 36), (235, 123, 38), (281, 119, 41),
+                 (327, 128, 38), (366, 153, 35), (393, 195, 30))
+        return "".join(f'<circle cx="{x}" cy="{y}" r="{r}" fill="{HAIR}"/>' for x, y, r in curls)
+    if style == "spiky":
+        return (f'<path d="M 152 250 L 145 159 L 175 170 L 182 107 L 227 134 L 261 84 L 289 121 '
+                f'L 351 91 L 345 133 L 399 117 L 385 156 L 418 157 L 408 250 Q 395 174 353 164 '
+                f'Q 309 185 274 157 Q 201 156 152 250 Z" fill="{HAIR}"/>')
+    if style == "long":
+        return (f'<path d="M 151 187 Q 170 97 280 95 Q 382 95 408 186 L 422 335 Q 423 365 390 374 '
+                f'Q 402 317 387 229 Q 369 178 317 149 Q 279 182 206 181 Q 173 200 173 252 '
+                f'Q 161 327 173 373 Q 132 351 140 314 Z" fill="{HAIR}"/>')
+    return (f'<path d="M 152 250 Q 148 96 280 96 Q 412 96 408 250 Q 398 168 350 150 Q 316 186 272 150 Q 214 158 152 250 Z" fill="{HAIR}"/>'
+            f'<path d="M 168 208 Q 200 142 280 134 Q 356 142 392 206 Q 360 168 280 162 Q 206 166 168 208 Z" fill="{HAIR_LIGHT}" opacity="0.7"/>')
+
+
+def _accessory(style, shirt_edge):
+    if style == "glasses":
+        return (f'<g fill="none" stroke="{INK}" stroke-width="6" stroke-linecap="round">'
+                '<rect x="192" y="223" width="79" height="59" rx="22"/>'
+                '<rect x="289" y="223" width="79" height="59" rx="22"/>'
+                '<path d="M 271 245 Q 280 236 289 245 M 192 242 L 160 230 M 368 242 L 400 230"/></g>')
+    if style == "cap":
+        return (f'<path d="M 153 196 Q 145 77 275 77 Q 376 77 396 167 L 398 194 Z" '
+                f'fill="url(#shirt)" stroke="{shirt_edge}" stroke-width="5"/>'
+                f'<path d="M 237 171 Q 335 143 424 166 Q 464 182 439 195 Q 390 211 276 190 Z" '
+                f'fill="{shirt_edge}"/><circle cx="274" cy="78" r="9" fill="{shirt_edge}"/>')
+    return ""
+
+
+def _character_svg(emotion, mouth, blink, t, pose, body_mode, style):
+    shirt, pants, skin, hair_style, accessory, shorts = style
+    shirt_dark = SHIRT_DARK if shirt == SHIRT else _shade(shirt, 0.65)
+    shirt_edge = SHIRT_EDGE if shirt == SHIRT else _shade(shirt, 0.46)
+    skin_shade = SKIN_SHADE if skin == SKIN else _shade(skin, 0.84)
+    height, hem, pants_gradient = CHAR_VIEW_H, 742, ""
+    lower_body = '<ellipse cx="280" cy="726" rx="190" ry="26" fill="#000000" opacity="0.28"/>'
+    if body_mode == "full":
+        height, hem = FULL_CHAR_VIEW_H, 710
+        pants_edge = _shade(pants, 0.57)
+        pants_gradient = (f'<linearGradient id="pants" x2="0" y2="1">'
+                          f'<stop offset="0%" stop-color="{pants}"/>'
+                          f'<stop offset="100%" stop-color="{_shade(pants, 0.77)}"/></linearGradient>')
+        lower_body = _lower_body(pose, pants_edge, shorts, skin_shade)
     motion = idle_motion(t)
     bob, tilt = motion["bob_y"], motion["tilt"]
     cheeks = ""
     if emotion == "happy":
         cheeks = (f'<ellipse cx="192" cy="304" rx="26" ry="15" fill="{BLUSH}" opacity="0.55"/>'
                   f'<ellipse cx="368" cy="304" rx="26" ry="15" fill="{BLUSH}" opacity="0.55"/>')
-    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{CHAR_VIEW_W}" height="{CHAR_VIEW_H}" viewBox="0 0 {CHAR_VIEW_W} {CHAR_VIEW_H}">
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{CHAR_VIEW_W}" height="{height}" viewBox="0 0 {CHAR_VIEW_W} {height}">
   <defs>
-    <linearGradient id="shirt" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#22d3ee"/><stop offset="100%" stop-color="#0e7490"/></linearGradient>
-    <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="{SKIN}"/><stop offset="100%" stop-color="{SKIN_SHADE}"/></linearGradient>
+    <linearGradient id="shirt" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="{shirt}"/><stop offset="100%" stop-color="{shirt_dark}"/></linearGradient>
+    <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="{skin}"/><stop offset="100%" stop-color="{skin_shade}"/></linearGradient>
+    {pants_gradient}
   </defs>
-  <ellipse cx="280" cy="726" rx="190" ry="26" fill="#000000" opacity="0.28"/>
-  <path d="M 148 742 L 148 566 Q 148 440 280 428 Q 412 440 412 566 L 412 742 Z" fill="url(#shirt)"/>
+  {lower_body}
+  <path d="M 148 {hem} L 148 566 Q 148 440 280 428 Q 412 440 412 566 L 412 {hem} Z" fill="url(#shirt)"/>
   <path d="M 220 432 L 280 500 L 340 432 Q 310 424 280 424 Q 250 424 220 432 Z" fill="#e0f7fa" opacity="0.9"/>
-  {_arms(pose)}
-  <rect x="252" y="352" width="56" height="86" rx="22" fill="{SKIN_SHADE}"/>
+  {_arms(pose, shirt_edge, skin_shade)}
+  <rect x="252" y="352" width="56" height="86" rx="22" fill="{skin_shade}"/>
   <g transform="translate(0 {bob:.2f}) rotate({tilt:.2f} 280 250)">
     <ellipse cx="152" cy="262" rx="24" ry="32" fill="url(#skin)"/>
     <ellipse cx="408" cy="262" rx="24" ry="32" fill="url(#skin)"/>
     <ellipse cx="280" cy="250" rx="126" ry="136" fill="url(#skin)"/>
-    <path d="M 152 250 Q 148 96 280 96 Q 412 96 408 250 Q 398 168 350 150 Q 316 186 272 150 Q 214 158 152 250 Z" fill="{HAIR}"/>
-    <path d="M 168 208 Q 200 142 280 134 Q 356 142 392 206 Q 360 168 280 162 Q 206 166 168 208 Z" fill="{HAIR_LIGHT}" opacity="0.7"/>
+    {_hair(hair_style)}
     {_brow(emotion, 232, 196, -1)}
     {_brow(emotion, 328, 196, 1)}
     {_eye(emotion, blink, 232, 252)}
     {_eye(emotion, blink, 328, 252)}
-    <path d="M 280 276 Q 290 300 276 306" fill="none" stroke="{SKIN_SHADE}" stroke-width="6" stroke-linecap="round"/>
+    <path d="M 280 276 Q 290 300 276 306" fill="none" stroke="{skin_shade}" stroke-width="6" stroke-linecap="round"/>
     {_mouth(mouth, emotion)}
     {cheeks}
+    {_accessory(accessory, shirt_edge)}
   </g>
 </svg>'''
+
+
+def character_svg(emotion="neutral", mouth="closed", blink=False, t=0.0, pose="neutral",
+                  body_mode="half", appearance=None):
+    return _character_svg(emotion, mouth, blink, t, pose, body_mode, _character_style(appearance))
 
 
 _CHAR_CACHE = {}
 
 
-def render_character(emotion="neutral", mouth="closed", blink=False, t=0.0, render_width=600, pose="neutral"):
+def render_character(emotion="neutral", mouth="closed", blink=False, t=0.0, render_width=600, pose="neutral",
+                     body_mode="half", appearance=None):
     """Return a cached RGBA pose; apply idle motion when compositing."""
-    key = (emotion, mouth, bool(blink), pose, int(render_width))
+    style = _character_style(appearance)
+    key = (emotion, mouth, bool(blink), pose, int(render_width), body_mode, style)
     if key not in _CHAR_CACHE:
-        height = round(render_width * CHAR_VIEW_H / CHAR_VIEW_W)
-        _CHAR_CACHE[key] = render_svg(character_svg(emotion, mouth, bool(blink), pose=pose), render_width, height)
+        view_height = FULL_CHAR_VIEW_H if body_mode == "full" else CHAR_VIEW_H
+        height = round(render_width * view_height / CHAR_VIEW_W)
+        svg = _character_svg(emotion, mouth, bool(blink), 0.0, pose, body_mode, style)
+        _CHAR_CACHE[key] = render_svg(svg, render_width, height)
     return _CHAR_CACHE[key]
 
 
@@ -280,6 +403,7 @@ HEADER_FONTS = [
 ]
 _FONTS = {}
 ACCENT = (34, 211, 238)
+PROP_BANNER_HEIGHT = 124
 
 
 def _font(size):
@@ -475,4 +599,37 @@ def render_prop_card(header, body="", width=780, visual_type="card", progress=0.
             if progress > 0:
                 draw.rounded_rectangle((text_x, y, text_x + progress * (end - text_x), y + 7),
                                        radius=4, fill=ACCENT + (255,))
+    return img
+
+
+def render_prop_banner(header, body="", width=940, visual_type="card", progress=0.0):
+    progress = min(1.0, max(0.0, progress))
+    height = PROP_BANNER_HEIGHT
+    img = Image.new("RGBA", (width, height))
+    draw = ImageDraw.Draw(img)
+    draw.rounded_rectangle((0, 0, width - 1, height - 1), radius=28,
+                           fill=(10, 16, 28, 224), outline=(123, 160, 185, 128), width=2)
+    draw.rounded_rectangle((25, 20, 30, 46), radius=3, fill=ACCENT + (255,))
+    art = None
+    if visual_type == "network_flow":
+        art = _network_flow(320, progress)
+    elif visual_type == "warning_alert":
+        art = _warning_alert(progress)
+    elif visual_type == "shield_check":
+        art = _shield_check(progress)
+    text_x, text_end = 44, width - 26
+    if art is not None:
+        art.thumbnail((204, 84), Image.LANCZOS)
+        art_x = width - art.width - 25
+        img.alpha_composite(art, (art_x, (height - art.height) // 2 - 4))
+        text_end = art_x - 20
+    title_font, body_font = _font(32), _font(23)
+    draw.text((text_x, 33), _fit_line(header, title_font, text_end - text_x), font=title_font,
+              anchor="lm", fill=(248, 250, 252, 255))
+    body = "  •  ".join(item.strip() for item in body.split("|") if item.strip())
+    for i, line in enumerate(wrap_text(body, body_font, text_end - text_x, 2)):
+        draw.text((text_x, 65 + i * 24), line, font=body_font, anchor="lm", fill=(203, 213, 225, 255))
+    draw.rounded_rectangle((25, 110, width - 25, 114), radius=2, fill=(45, 67, 87, 255))
+    if progress > 0:
+        draw.rounded_rectangle((25, 110, 25 + progress * (width - 50), 114), radius=2, fill=ACCENT + (255,))
     return img

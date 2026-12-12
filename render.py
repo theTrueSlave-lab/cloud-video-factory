@@ -28,9 +28,12 @@ import sound
 
 WIDTH, HEIGHT = 1080, 1920
 DEFAULT_FPS = 30
+DEFAULT_VOICE = "en-US-AndrewNeural"
 TAIL_SECONDS = 0.5
 CAPTION_FONT_SIZE = 56
 CHAR_RENDER_W = 600
+CHAR_BOTTOM_Y = int(HEIGHT * 0.72)
+PROP_BANNER_Y = 205
 MARGIN = 140
 WORLD_W, WORLD_H = WIDTH + 2 * MARGIN, HEIGHT + 2 * MARGIN
 CAPTION_CENTER_Y = 0.85
@@ -53,6 +56,7 @@ AUDIO_MIX_FILTER = (
 VIDEO_PATH = OUT_DIR / "final_video.mp4"
 
 ACCENT = (34, 211, 238, 255)
+PARTNER_ACCENT = (253, 186, 116, 255)
 PAST_COLOR = (226, 232, 240, 255)
 FUTURE_COLOR = (148, 163, 184, 255)
 
@@ -97,13 +101,19 @@ def load_script():
     return script
 
 
+def scene_voice(scene, voice, cast=None):
+    member = (cast or {}).get(scene.get("speaker")) or {}
+    return member.get("voice") or scene.get("voice") or voice or DEFAULT_VOICE
+
+
 def script_fingerprint(script):
-    payload = json.dumps(
-        {"voice": script.get("voice"),
-         "scenes": [(scene["narration"], scene.get("duration")) for scene in script["scenes"]]},
-        sort_keys=True,
-    )
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+    voice, cast = script.get("voice"), script.get("cast")
+    scenes = script["scenes"]
+    payload = {"voice": voice, "scenes": [(scene["narration"], scene.get("duration")) for scene in scenes]}
+    voices = [scene_voice(scene, voice, cast) for scene in scenes]
+    if any(resolved != (voice or DEFAULT_VOICE) for resolved in voices):
+        payload["scene_voices"] = voices
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()
 
 
 async def synthesize(text, voice, mp3_path):
@@ -134,11 +144,12 @@ async def synthesize_with_retry(text, voice, mp3_path, attempts=3):
     raise RuntimeError(f"edge-tts failed after {attempts} attempts") from last_error
 
 
-async def synthesize_all(scenes, voice):
+async def synthesize_all(scenes, voice, cast=None):
     results = []
     for index, scene in enumerate(scenes):
         print(f"  scene {index + 1}/{len(scenes)}: synthesizing narration ...")
-        results.append(await synthesize_with_retry(scene["narration"], voice, OUT_DIR / f"scene_{index:02d}.mp3"))
+        resolved = scene_voice(scene, voice, cast)
+        results.append(await synthesize_with_retry(scene["narration"], resolved, OUT_DIR / f"scene_{index:02d}.mp3"))
     return results
 
 
@@ -212,10 +223,10 @@ def load_or_estimate_timeline(script):
 
 
 def build_timeline(script):
-    voice = script.get("voice", "en-US-AndrewNeural")
+    voice = script.get("voice") or DEFAULT_VOICE
     scenes = script["scenes"]
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    words_by_scene = asyncio.run(synthesize_all(scenes, voice))
+    words_by_scene = asyncio.run(synthesize_all(scenes, voice, script.get("cast")))
     offset = 0.0
     entries = []
     wav_paths = []
@@ -264,7 +275,7 @@ def layout_caption_lines(words, font, max_width):
 
 
 class SceneAssets:
-    def __init__(self, scene, scene_timeline, title, layer_scale=1.0, output_scale=1.0):
+    def __init__(self, scene, scene_timeline, title, layer_scale=1.0, output_scale=1.0, body_mode="half", cast=None):
         self.output_scale = output_scale
         self.scene = scene
         self.timeline = scene_timeline
@@ -273,6 +284,16 @@ class SceneAssets:
         self.emotion = scene.get("character_emotion", "neutral")
         if self.emotion not in rig.EMOTIONS:
             self.emotion = "neutral"
+        self.listener_emotion = scene.get("listener_emotion", "neutral")
+        if self.listener_emotion not in rig.EMOTIONS:
+            self.listener_emotion = "neutral"
+        self.listener_pose = scene.get("listener_pose", "neutral")
+        self.body_mode = "full" if scene.get("body_mode", body_mode) == "full" else "half"
+        cast = cast or {}
+        speaker = scene.get("speaker")
+        self.speaker = speaker if speaker in cast else next(iter(cast), None)
+        self.dialogue = len(cast) == 2
+        self.compact_layout = self.dialogue or self.body_mode == "full"
         self.camera = scene.get("camera", "static")
         if self.camera not in rig.CAMERAS:
             self.camera = "static"
@@ -292,10 +313,26 @@ class SceneAssets:
         self.header_label = title if index == 0 else (
             scene.get("section_title") or scene.get("prop_label") or title)
         self.header_badge = rig.render_header_badge(self.header_label)
-        char_h = round(CHAR_RENDER_W * rig.CHAR_VIEW_H / rig.CHAR_VIEW_W)
-        self.char_center_x = {"left": 0.30, "center": 0.50, "right": 0.70}.get(self.position, 0.5) * WIDTH
-        self.char_top = int(HEIGHT * 0.72) - char_h
-        self.char_render_width = CHAR_RENDER_W if layer_scale >= 1.0 else 320
+        self.caption_accent = ACCENT
+        self.char_width = CHAR_RENDER_W
+        view_height = rig.CHAR_VIEW_H
+        if self.body_mode == "full":
+            view_height = rig.FULL_CHAR_VIEW_H
+            stage_top = PROP_BANNER_Y + rig.PROP_BANNER_HEIGHT + 24
+            self.char_width = min(self.char_width, (CHAR_BOTTOM_Y - stage_top) * rig.CHAR_VIEW_W // view_height)
+        if self.dialogue:
+            left, right = cast
+            self.actors = [(left, cast[left], WIDTH * 0.25),
+                           (right, {"shirt_color": "#fb923c", **(cast[right] or {})}, WIDTH * 0.75)]
+            self.char_width = min(self.char_width, WIDTH // 2 - 24)
+            if self.speaker == right:
+                self.caption_accent = PARTNER_ACCENT
+        else:
+            center = {"left": 0.30, "center": 0.50, "right": 0.70}.get(self.position, 0.5) * WIDTH
+            self.actors = [(self.speaker, cast.get(self.speaker), center)]
+        self.char_height = round(self.char_width * view_height / rig.CHAR_VIEW_W)
+        self.char_top = CHAR_BOTTOM_Y - self.char_height
+        self.char_render_width = self.char_width if layer_scale >= 1.0 else min(320, self.char_width)
 
     def _active_word_index(self, t):
         index = bisect.bisect_right(self.starts, t) - 1
@@ -307,12 +344,17 @@ class SceneAssets:
         if index >= 0:
             entry = self.words[index]
             mouth = rig.mouth_shape_at(t, entry["word"], entry["start"], entry["end"])
-        char = rig.render_character(self.emotion, mouth, rig.blink_at(t), render_width=self.char_render_width,
-                                    pose=self.pose)
-        if char.width != CHAR_RENDER_W:
-            char = char.resize((CHAR_RENDER_W, round(CHAR_RENDER_W * rig.CHAR_VIEW_H / rig.CHAR_VIEW_W)), Image.BILINEAR)
-        bob = int(round(rig.idle_motion(t)["bob_y"]))
-        frame.alpha_composite(char, (int(self.char_center_x - char.width / 2), self.char_top + bob))
+        for slot, (name, appearance, center) in enumerate(self.actors):
+            speaking = name == self.speaker
+            phase = t + slot * 0.7
+            char = rig.render_character(self.emotion if speaking else self.listener_emotion,
+                                        mouth if speaking else "closed", rig.blink_at(phase),
+                                        render_width=self.char_render_width, pose=self.pose if speaking else self.listener_pose,
+                                        body_mode=self.body_mode, appearance=appearance)
+            if char.width != self.char_width:
+                char = char.resize((self.char_width, self.char_height), Image.BILINEAR)
+            bob = 0 if self.body_mode == "full" else round(rig.idle_motion(phase)["bob_y"])
+            frame.alpha_composite(char, (int(center - char.width / 2), self.char_top + bob))
 
     def _draw_header(self, frame):
         frame.alpha_composite(self.header_badge, ((WIDTH - self.header_badge.width) // 2, 96))
@@ -320,8 +362,9 @@ class SceneAssets:
     def _draw_prop_card(self, frame, progress):
         if not self.prop_label:
             return
-        card = rig.render_prop_card(self.prop_label, self.prop_text, visual_type=self.visual_type, progress=progress)
-        frame.alpha_composite(card, ((WIDTH - card.width) // 2, 310))
+        builder, y = (rig.render_prop_banner, PROP_BANNER_Y) if self.compact_layout else (rig.render_prop_card, 310)
+        card = builder(self.prop_label, self.prop_text, visual_type=self.visual_type, progress=progress)
+        frame.alpha_composite(card, ((WIDTH - card.width) // 2, y))
 
     def _caption_window(self, active):
         anchor = max(active, 0)
@@ -354,9 +397,10 @@ class SceneAssets:
         x0 = (WIDTH - block_w) // 2
         y0 = HEIGHT - CAPTION_BOTTOM_MARGIN - block_h
         overlay = Image.new("RGBA", (block_w, block_h), (0, 0, 0, 0))
+        outline = self.caption_accent[:3] + (110,) if self.dialogue else (255, 255, 255, 30)
         ImageDraw.Draw(overlay).rounded_rectangle(
             (0, 0, block_w - 1, block_h - 1), radius=40,
-            fill=(8, 12, 22, 168), outline=(255, 255, 255, 30), width=2)
+            fill=(8, 12, 22, 168), outline=outline, width=2)
         frame.alpha_composite(overlay, (x0, y0))
         draw = ImageDraw.Draw(frame)
         y = y0 + pad_y
@@ -365,7 +409,7 @@ class SceneAssets:
             for item in line["words"]:
                 entry = self.words[item["idx"]]
                 if item["idx"] == active:
-                    fill = ACCENT
+                    fill = self.caption_accent
                 elif t >= entry["end"]:
                     fill = PAST_COLOR
                 else:
@@ -375,13 +419,13 @@ class SceneAssets:
                     uy = y + CAPTION_FONT_SIZE + 8
                     draw.rounded_rectangle(
                         (x, uy, x + self.caption_font.getlength(entry["word"]), uy + 5),
-                        radius=2, fill=ACCENT)
+                        radius=2, fill=self.caption_accent)
                 x += item["advance"]
             y += line_height
 
     def _draw_progress(self, frame, progress):
         draw = ImageDraw.Draw(frame)
-        margin, y = 80, int(HEIGHT * 0.72) + 22
+        margin, y = 80, CHAR_BOTTOM_Y + 22
         draw.rounded_rectangle((margin, y, WIDTH - margin, y + 6), radius=3, fill=(70, 80, 100, 255))
         filled = margin + (WIDTH - 2 * margin) * max(0.0, min(1.0, progress))
         if filled > margin:
@@ -432,7 +476,8 @@ def run_preview(script, timeline):
     preview_progress = {"checklist": 0.76, "shield_check": 0.72, "network_flow": 0.68}
     for index, scene in enumerate(script["scenes"]):
         scene_timeline = timeline["scenes"][index]
-        assets = SceneAssets(scene, scene_timeline, title, layer_scale=0.25, output_scale=0.4)
+        assets = SceneAssets(scene, scene_timeline, title, layer_scale=0.25, output_scale=0.4,
+                             body_mode=script.get("body_mode", "half"), cast=script.get("cast"))
         progress = preview_progress.get(assets.visual_type, 0.5)
         t = scene_timeline["start"] + scene_timeline["duration"] * progress
         frame = assets.render_frame(t, t / max(0.001, timeline["total_duration"])).convert("RGB")
@@ -471,7 +516,8 @@ def stream_to_ffmpeg(total_frames, script, timeline, fps, smoke_test):
             t = index / fps
             while scene_index + 1 < len(timeline["scenes"]) and t >= timeline["scenes"][scene_index + 1]["start"]:
                 scene_index += 1
-                assets = SceneAssets(script["scenes"][scene_index], timeline["scenes"][scene_index], title)
+                assets = SceneAssets(script["scenes"][scene_index], timeline["scenes"][scene_index], title,
+                                     body_mode=script.get("body_mode", "half"), cast=script.get("cast"))
             process.stdin.write(assets.render_frame(t, t / total_video).tobytes())
             if (index + 1) % 30 == 0 or index + 1 == total_frames:
                 print(f"  frame {index + 1}/{total_frames}", file=sys.stderr)
@@ -503,7 +549,8 @@ def main():
     require_tool("ffmpeg")
     require_tool("ffprobe")
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    print(f"voice: {script.get('voice')} | scenes: {len(script['scenes'])} | fps: {fps}")
+    voices = dict.fromkeys(scene_voice(scene, script.get("voice"), script.get("cast")) for scene in script["scenes"])
+    print(f"voice: {', '.join(voices)} | scenes: {len(script['scenes'])} | fps: {fps}")
     timeline = build_timeline(script)
     print(f"audio: {timeline['total_duration']:.2f}s across {len(timeline['scenes'])} scenes -> {NARRATION_PATH}")
     total_frames = fps if args.smoke_test else math.ceil((timeline["total_duration"] + TAIL_SECONDS) * fps)
