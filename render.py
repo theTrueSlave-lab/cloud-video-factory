@@ -293,6 +293,7 @@ class SceneAssets:
         speaker = scene.get("speaker")
         self.speaker = speaker if speaker in cast else next(iter(cast), None)
         self.dialogue = len(cast) == 2
+        self.thought_cast = cast if scene.get("thought_bubble") is True and cast.keys() == {"hero", "brain"} else None
         self.compact_layout = self.dialogue or self.body_mode == "full"
         self.camera = scene.get("camera", "static")
         if self.camera not in rig.CAMERAS:
@@ -344,6 +345,12 @@ class SceneAssets:
         if index >= 0:
             entry = self.words[index]
             mouth = rig.mouth_shape_at(t, entry["word"], entry["start"], entry["end"])
+        if self.thought_cast:
+            rig.draw_thought_scene(frame, self.thought_cast, self.speaker, self.emotion, self.listener_emotion,
+                                   self.pose, self.listener_pose, mouth, t)
+            return
+        if self.bg_theme == "bedroom_night":
+            rig.draw_bed(frame)
         for slot, (name, appearance, center) in enumerate(self.actors):
             speaking = name == self.speaker
             phase = t + slot * 0.7
@@ -361,6 +368,11 @@ class SceneAssets:
 
     def _draw_prop_card(self, frame, progress):
         if not self.prop_label:
+            return
+        if self.thought_cast:
+            card = rig.render_prop_banner(self.prop_label, self.prop_text, width=810,
+                                          visual_type=self.visual_type, progress=progress)
+            frame.alpha_composite(card, ((WIDTH - card.width) // 2, PROP_BANNER_Y))
             return
         builder, y = (rig.render_prop_banner, PROP_BANNER_Y) if self.compact_layout else (rig.render_prop_card, 310)
         card = builder(self.prop_label, self.prop_text, visual_type=self.visual_type, progress=progress)

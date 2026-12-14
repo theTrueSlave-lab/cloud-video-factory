@@ -5,13 +5,13 @@ from __future__ import annotations
 import io
 import math
 import re
-from functools import partial
+from functools import lru_cache, partial
 from pathlib import Path
 
 import cairosvg
 from PIL import Image, ImageColor, ImageDraw, ImageFont
 
-BG_THEMES = ("studio_dark", "classroom", "cyber_grid", "outdoor_sky")
+BG_THEMES = ("studio_dark", "classroom", "cyber_grid", "outdoor_sky", "bedroom_night")
 CAMERAS = ("zoom_in", "zoom_out", "pan_left", "pan_right", "static")
 EMOTIONS = ("neutral", "happy", "shocked", "serious")
 MOUTH_SHAPES = ("closed", "small", "open", "wide")
@@ -83,7 +83,32 @@ def _outdoor_sky(w, h):
     return _layers(w, h, far, mid, near)
 
 
+def _bedroom_night(w, h):
+    stars = ''.join(f'<circle cx="{108 + i * 67 % 212}" cy="{456 + i * 113 % 268}" r="{2 + i % 3}"/>'
+                    for i in range(21))
+    wall = f'''<defs>
+      <radialGradient id="night" cx="30%" cy="35%" r="55%">
+        <stop stop-color="#344d82"/><stop offset="1" stop-color="#0a1029"/>
+      </radialGradient>
+      <linearGradient id="sky" x2="0" y2="1">
+        <stop stop-color="#111840"/><stop offset="1" stop-color="#516bd3"/>
+      </linearGradient></defs>
+      <rect width="{w}" height="{h}" fill="url(#night)"/>
+      <g transform="translate({w/2 - 540} {h/2 - 960})">
+        <rect x="90" y="430" width="245" height="335" rx="12" fill="url(#sky)" stroke="#121c40" stroke-width="22"/>
+        <g fill="#e2efff">{stars}</g>
+        <circle cx="181" cy="536" r="80" fill="#c4edff" opacity=".13"/>
+        <path d="M201 473 A65 65 0 1 0 244 558 A62 62 0 0 1 201 473" fill="#fff4cd"/>
+        <path d="M93 710 l52 -45 66 43 69 -62 52 40 V758 H93Z" fill="#202e62"/>
+        <path d="M90 632 H335 M266 430 V765" stroke="#192447" stroke-width="14"/>
+        <rect x="62" y="760" width="300" height="24" rx="8" fill="#798aba"/>
+        <path d="M90 785 H335 L930 1300 H280Z" fill="#99cbff" opacity=".07"/>
+      </g>'''
+    return [(_svg(w, h, wall), 0.35)]
+
+
 _THEME_BUILDERS = {
+    "bedroom_night": _bedroom_night,
     "studio_dark": _studio_dark,
     "classroom": _classroom,
     "cyber_grid": _cyber_grid,
@@ -341,6 +366,7 @@ def _character_svg(emotion, mouth, blink, t, pose, body_mode, style):
         lower_body = _lower_body(pose, pants_edge, shorts, skin_shade)
     motion = idle_motion(t)
     bob, tilt = motion["bob_y"], motion["tilt"]
+    eyes = "shocked" if body_mode == "reclining" and emotion == "serious" else emotion
     cheeks = ""
     if emotion == "happy":
         cheeks = (f'<ellipse cx="192" cy="304" rx="26" ry="15" fill="{BLUSH}" opacity="0.55"/>'
@@ -363,8 +389,8 @@ def _character_svg(emotion, mouth, blink, t, pose, body_mode, style):
     {_hair(hair_style)}
     {_brow(emotion, 232, 196, -1)}
     {_brow(emotion, 328, 196, 1)}
-    {_eye(emotion, blink, 232, 252)}
-    {_eye(emotion, blink, 328, 252)}
+    {_eye(eyes, blink, 232, 252)}
+    {_eye(eyes, blink, 328, 252)}
     <path d="M 280 276 Q 290 300 276 306" fill="none" stroke="{skin_shade}" stroke-width="6" stroke-linecap="round"/>
     {_mouth(mouth, emotion)}
     {cheeks}
@@ -392,6 +418,79 @@ def render_character(emotion="neutral", mouth="closed", blink=False, t=0.0, rend
         svg = _character_svg(emotion, mouth, bool(blink), 0.0, pose, body_mode, style)
         _CHAR_CACHE[key] = render_svg(svg, render_width, height)
     return _CHAR_CACHE[key]
+
+
+@lru_cache(maxsize=1)
+def _bed_layers():
+    # Screen-space layers keep the sleeper on the pillow throughout camera moves.
+    bed = '''<g stroke="#41213a" stroke-width="7" fill="#985344">
+      <rect x="40" y="54" width="83" height="472" rx="24"/>
+      <rect x="29" y="48" width="105" height="43" rx="18" fill="#d98c60"/>
+      <rect x="951" y="410" width="65" height="116" rx="15"/>
+      <rect x="60" y="365" width="970" height="120" rx="44" fill="#b1c3ed"/>
+      <rect x="40" y="439" width="1000" height="62" rx="14"/>
+      <path d="M55 452 H1025 M56 111 V417" stroke="#dd8f63" stroke-linecap="round"/>
+      </g>
+      <path d="M108 147 Q91 97 148 111 Q337 60 454 233 L520 391
+        Q329 431 119 402 Q79 411 99 365 Q74 234 108 147Z" fill="#edf6ff" stroke="#95addf" stroke-width="8"/>
+      <path d="M112 358 Q169 396 396 343 L489 393 Q281 419 113 395Z" fill="#c0cff3"/>'''
+    blanket = '''<defs><linearGradient id="quilt" x2="0" y2="1">
+      <stop stop-color="#52badf"/><stop offset="1" stop-color="#274394"/></linearGradient></defs>
+      <path d="M485 220 Q588 159 726 216 C835 254 941 158 1018 269 Q1042 301 1033 440
+        Q900 417 807 439 T561 436 L378 439Z" fill="url(#quilt)" stroke="#172959" stroke-width="7"/>
+      <path d="M609 235 Q568 318 574 423 M777 251 Q749 300 757 426 M934 240 Q980 294 962 418"
+        fill="none" stroke="#afeaff" stroke-width="6" opacity=".33" stroke-dasharray="13 10"/>
+      <path d="M475 210 Q520 191 563 203 Q474 284 482 444 L358 444 Q375 306 475 210Z"
+        fill="#9aeaff" stroke="#213766" stroke-width="7"/>
+      <path d="M386 429 Q407 302 489 225" stroke="#fff" stroke-width="8" fill="none" opacity=".6"/>'''
+    return render_svg(_svg(1080, 540, bed)), render_svg(_svg(1080, 540, blanket))
+
+
+@lru_cache(maxsize=1)
+def _thought_cloud():
+    outline = '''M114 178 C85 87 184 28 260 67 C308 3 426 16 464 89
+      C567 56 646 159 610 237 C695 283 672 402 607 425
+      C651 528 541 601 464 574 C412 654 285 645 248 589
+      C154 625 68 542 95 464 C9 436 8 312 67 278 Q40 212 114 178Z'''
+    cloud = render_svg(_svg(690, 660, f'''
+      <path d="{outline}" fill="#f8fbff" stroke="#82cbff" stroke-width="38" stroke-opacity=".18"/>
+      <path d="{outline}" fill="none" stroke="#b2dbff" stroke-width="10"/>'''))
+    mask = render_svg(_svg(690, 660, f'<path d="{outline}"/>')).getchannel('A')
+    return cloud, mask
+
+
+def draw_bed(frame, head=None, shirt=SHIRT):
+    bed, blanket = _bed_layers()
+    frame.alpha_composite(bed, (0, 850))
+    if head is not None:
+        ImageDraw.Draw(frame).ellipse((301, 1094, 597, 1247), fill=shirt)
+        frame.alpha_composite(head, (62, 880))
+    frame.alpha_composite(blanket, (0, 850))
+
+
+def draw_thought_scene(frame, cast, speaker, emotion, listener_emotion, pose, listener_pose, mouth, t):
+    hero_speaks = speaker == 'hero'
+    asleep = not hero_speaks and emotion in ('neutral', 'happy')
+    reaction = 'neutral' if asleep else emotion
+    hero = render_character(reaction, mouth if hero_speaks else 'closed',
+                            asleep or (hero_speaks and blink_at(t)), appearance=cast['hero'],
+                            body_mode="reclining", render_width=CHAR_VIEW_W)
+    # Rotate about the face, cropping above the shoulders hidden by the duvet.
+    head = hero.crop((60, 30, 500, 470)).rotate(63, Image.BICUBIC)
+    draw_bed(frame, head, _character_style(cast['hero'])[0])
+
+    brain = render_character(listener_emotion if hero_speaks else emotion, 'closed' if hero_speaks else mouth,
+                             blink_at(t + 0.7), pose=listener_pose if hero_speaks else pose,
+                             appearance=cast['brain'], render_width=500)
+    cloud, mask = _thought_cloud()
+    inside = cloud.copy()
+    inside.alpha_composite(brain, ((cloud.width - brain.width) // 2, 12))
+    bubble = Image.composite(inside, cloud, mask)
+    bob = round(idle_motion(t)['bob_y'])
+    frame.alpha_composite(bubble, (380, 337 + bob))
+    draw = ImageDraw.Draw(frame)
+    for x, y, r in ((339, 923, 13), (386, 888, 21), (424, 834, 30)):
+        draw.ellipse((x-r, y-r, x+r, y+r), fill='white', outline='#b2dbff', width=4)
 
 
 HEADER_FONTS = [
