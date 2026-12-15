@@ -293,8 +293,11 @@ class SceneAssets:
         speaker = scene.get("speaker")
         self.speaker = speaker if speaker in cast else next(iter(cast), None)
         self.dialogue = len(cast) == 2
-        self.thought_cast = cast if scene.get("thought_bubble") is True and cast.keys() == {"hero", "brain"} else None
-        self.compact_layout = self.dialogue or self.body_mode == "full"
+        self.split_call = scene.get("split_call") is True and len(cast) == 2
+        self.split_cast = cast if self.split_call else None
+        self.thought_cast = (cast if scene.get("thought_bubble") is True and cast.keys() == {"hero", "brain"}
+                             and not self.split_call else None)
+        self.compact_layout = self.dialogue or self.body_mode == "full" or self.split_call
         self.camera = scene.get("camera", "static")
         if self.camera not in rig.CAMERAS:
             self.camera = "static"
@@ -305,6 +308,9 @@ class SceneAssets:
         self.visual_type = scene.get("visual_type", "card")
         theme = scene.get("bg_theme", "studio_dark")
         self.bg_theme = theme if theme in rig.BG_THEMES else "studio_dark"
+        if self.split_call:
+            self.bg_theme = "studio_dark"
+            self.camera = "static"
         self.layers = [
             (rig.render_svg(svg, WORLD_W * layer_scale, WORLD_H * layer_scale), depth)
             for svg, depth in rig.background_layers(self.bg_theme, WORLD_W, WORLD_H)
@@ -345,6 +351,12 @@ class SceneAssets:
         if index >= 0:
             entry = self.words[index]
             mouth = rig.mouth_shape_at(t, entry["word"], entry["start"], entry["end"])
+        if self.split_call:
+            duration = self.timeline["duration"] or 1.0
+            progress = min(1.0, max(0.0, (t - self.timeline["start"]) / duration))
+            rig.draw_split_call_scene(frame, self.split_cast, self.speaker, self.emotion,
+                                      self.listener_emotion, mouth, t, progress)
+            return
         if self.thought_cast:
             rig.draw_thought_scene(frame, self.thought_cast, self.speaker, self.emotion, self.listener_emotion,
                                    self.pose, self.listener_pose, mouth, t)

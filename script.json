@@ -24,6 +24,7 @@
   "scenes": [
     {
       "id": "beat_1",
+      "split_call": true,
       "section_title": "Suspicious Call",
       "bg_theme": "cyber_grid",
       "camera": "zoom_in",
@@ -40,6 +41,7 @@
     },
     {
       "id": "beat_2",
+      "split_call": true,
       "section_title": "Playing Along",
       "bg_theme": "studio_dark",
       "camera": "pan_left",
@@ -56,6 +58,7 @@
     },
     {
       "id": "beat_3",
+      "split_call": true,
       "section_title": "The Classic Bait",
       "bg_theme": "cyber_grid",
       "camera": "zoom_in",
@@ -72,6 +75,7 @@
     },
     {
       "id": "beat_4",
+      "split_call": true,
       "section_title": "Fake Code #1",
       "bg_theme": "studio_dark",
       "camera": "pan_right",
@@ -88,6 +92,7 @@
     },
     {
       "id": "beat_5",
+      "split_call": true,
       "section_title": "Buffer Overload",
       "bg_theme": "classroom",
       "camera": "zoom_out",
@@ -104,6 +109,7 @@
     },
     {
       "id": "beat_6",
+      "split_call": true,
       "section_title": "Fake Code #2",
       "bg_theme": "outdoor_sky",
       "camera": "pan_left",
@@ -120,6 +126,7 @@
     },
     {
       "id": "beat_7",
+      "split_call": true,
       "section_title": "Losing Patience",
       "bg_theme": "cyber_grid",
       "camera": "zoom_in",
@@ -136,6 +143,7 @@
     },
     {
       "id": "beat_8",
+      "split_call": true,
       "section_title": "Customer Service",
       "bg_theme": "studio_dark",
       "camera": "pan_right",
@@ -152,6 +160,7 @@
     },
     {
       "id": "beat_9",
+      "split_call": true,
       "section_title": "Rage Quit",
       "bg_theme": "classroom",
       "camera": "zoom_out",
@@ -168,6 +177,7 @@
     },
     {
       "id": "beat_10",
+      "split_call": true,
       "section_title": "Next Call",
       "bg_theme": "cyber_grid",
       "camera": "zoom_in",

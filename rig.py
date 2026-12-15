@@ -493,6 +493,255 @@ def draw_thought_scene(frame, cast, speaker, emotion, listener_emotion, pose, li
         draw.ellipse((x-r, y-r, x+r, y+r), fill='white', outline='#b2dbff', width=4)
 
 
+SPLIT_STAGE_TOP, SPLIT_STAGE_BOTTOM = 336, 1362
+SPLIT_PANEL_W = 536
+SPLIT_RIGHT_X = 544
+SPLIT_DIVIDER_X = 540
+SPLIT_DESK_Y = 1008
+SPLIT_HERO_W, SPLIT_HERO_X, SPLIT_HERO_FEET_Y = 416, 264, 1322
+SPLIT_SCAMMER_W, SPLIT_SCAMMER_X, SPLIT_SCAMMER_TOP = 392, 862, 510
+SPLIT_LAPTOP_X, SPLIT_LAPTOP_Y = 630, 862
+
+
+def _split_left_home():
+    w, h = SPLIT_PANEL_W, SPLIT_STAGE_BOTTOM - SPLIT_STAGE_TOP
+    stripes = "".join(f'<path d="M {x} 0 V 800"/>' for x in range(26, w, 48))
+    art = f'''<defs>
+      <linearGradient id="lw" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#f9ead4"/><stop offset="60%" stop-color="#efd2b0"/>
+        <stop offset="100%" stop-color="#dfb187"/>
+      </linearGradient>
+      <linearGradient id="lf" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#bd7c4a"/><stop offset="100%" stop-color="#88522d"/>
+      </linearGradient>
+      <radialGradient id="lglow" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#ffe9a8" stop-opacity=".62"/>
+        <stop offset="100%" stop-color="#ffe9a8" stop-opacity="0"/>
+      </radialGradient>
+      <linearGradient id="art" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#f7c58f"/><stop offset="100%" stop-color="#e88b72"/>
+      </linearGradient>
+    </defs>
+    <rect width="{w}" height="{h}" fill="url(#lw)"/>
+    <g stroke="#ffffff" stroke-width="2" opacity=".13">{stripes}</g>
+    <rect x="344" y="74" width="150" height="162" rx="10" fill="#6b4328" stroke="#4d2f1c" stroke-width="6"/>
+    <rect x="357" y="87" width="124" height="136" rx="4" fill="url(#art)"/>
+    <circle cx="443" cy="124" r="19" fill="#fff2be" opacity=".9"/>
+    <path d="M357 190 L392 150 L420 178 L448 144 L481 186 V223 H357 Z" fill="#8d5a3f" opacity=".85"/>
+    <path d="M357 206 L402 176 L432 198 L466 174 L481 190 V223 H357 Z" fill="#6d4430" opacity=".8"/>
+    <ellipse cx="456" cy="196" rx="80" ry="132" fill="url(#lglow)"/>
+    <rect x="468" y="258" width="8" height="666" rx="4" fill="#5b3a22"/>
+    <ellipse cx="472" cy="924" rx="46" ry="12" fill="#4a2f1e"/>
+    <path d="M438 134 H506 L524 258 H420 Z" fill="#f5c76d" stroke="#cf923f" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M450 140 L444 252 M472 138 V255 M494 140 L502 252" stroke="#e1a84e" stroke-width="3" opacity=".65"/>
+    <rect x="0" y="800" width="{w}" height="16" fill="#fff0db" opacity=".75"/>
+    <rect x="0" y="814" width="{w}" height="{h - 814}" fill="url(#lf)"/>
+    <g stroke="#6f4122" stroke-width="3" opacity=".35">
+      <path d="M0 870 H536 M0 934 H536 M0 1000 H536"/>
+      <path d="M90 814 L60 1026 M230 814 L214 1026 M366 814 L390 1026 M486 814 L500 1026"/>
+    </g>
+    <ellipse cx="266" cy="972" rx="214" ry="44" fill="#f0c9a4" opacity=".65"/>
+    <ellipse cx="266" cy="972" rx="186" ry="34" fill="none" stroke="#d99a6c" stroke-width="6" opacity=".7"/>
+    <rect x="30" y="656" width="476" height="164" rx="52" fill="#b96348"/>
+    <rect x="18" y="714" width="72" height="184" rx="32" fill="#a9523a"/>
+    <rect x="446" y="714" width="72" height="184" rx="32" fill="#a9523a"/>
+    <rect x="86" y="760" width="174" height="104" rx="28" fill="#cf7b5d"/>
+    <rect x="272" y="760" width="174" height="104" rx="28" fill="#cf7b5d"/>
+    <rect x="80" y="846" width="376" height="34" rx="14" fill="#a44d36"/>
+    <rect x="106" y="878" width="22" height="42" rx="6" fill="#5e3524"/>
+    <rect x="408" y="878" width="22" height="42" rx="6" fill="#5e3524"/>
+    <path d="M106 708 Q142 678 188 706 Q194 760 150 784 Q100 766 106 708 Z" fill="#e8b36e" opacity=".95"/>
+    <path d="M380 728 Q418 698 458 728 Q462 778 422 800 Q382 782 380 728 Z" fill="#dfa25f" opacity=".9"/>
+    <ellipse cx="68" cy="900" rx="50" ry="12" fill="#6d3f24"/>
+    <rect x="62" y="900" width="12" height="72" fill="#6d3f24"/>
+    <ellipse cx="68" cy="974" rx="38" ry="9" fill="#5d351f"/>
+    <rect x="46" y="870" width="38" height="30" rx="5" fill="#f2e3ce"/>
+    <path d="M84 878 q 18 2 0 16" fill="none" stroke="#f2e3ce" stroke-width="5"/>
+    <path d="M54 866 q 6 -8 0 -15 M66 864 q 6 -8 0 -15" stroke="#fff7ec" stroke-width="3" fill="none" opacity=".55" stroke-linecap="round"/>'''
+    return render_svg(_svg(w, h, art))
+
+
+def _split_right_wall():
+    w, h = SPLIT_PANEL_W, SPLIT_STAGE_BOTTOM - SPLIT_STAGE_TOP
+    slats = "".join(f'<rect x="{x}" y="0" width="34" height="{h}" fill="#ffffff" opacity=".025"/>'
+                    for x in range(18, w, 88))
+    rows = "".join(
+        f'<rect x="44" y="{180 + i * 20}" width="{116 - (i % 3) * 20}" height="8" rx="3" '
+        f'fill="{"#5eead4" if i != 1 else "#f87171"}" opacity="{0.5 - i * 0.04:.2f}"/>'
+        for i in range(5))
+    art = f'''<defs>
+      <linearGradient id="rw" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#26344a"/><stop offset="55%" stop-color="#172133"/>
+        <stop offset="100%" stop-color="#0b1220"/>
+      </linearGradient>
+      <radialGradient id="rred" cx="380" cy="250" r="155" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#ef4444" stop-opacity=".55"/>
+        <stop offset="60%" stop-color="#ef4444" stop-opacity=".18"/>
+        <stop offset="100%" stop-color="#ef4444" stop-opacity="0"/>
+      </radialGradient>
+      <radialGradient id="ramber" cx="132" cy="300" r="132" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#f59e0b" stop-opacity=".34"/>
+        <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+    <rect width="{w}" height="{h}" fill="url(#rw)"/>
+    {slats}
+    <rect width="{w}" height="{h}" fill="url(#rred)"/>
+    <rect width="{w}" height="{h}" fill="url(#ramber)"/>
+    <rect x="514" y="140" width="5" height="470" fill="#ef4444" opacity=".35"/>
+    <path d="M0 612 H536" stroke="#334155" stroke-width="3" opacity=".5"/>
+    <rect x="26" y="132" width="158" height="152" rx="12" fill="#070d18" stroke="#334155" stroke-width="5"/>
+    <rect x="36" y="144" width="138" height="126" rx="5" fill="#0b1626"/>
+    <rect x="44" y="154" width="122" height="16" rx="4" fill="#ef4444" opacity=".55"/>
+    {rows}
+    <rect x="94" y="284" width="22" height="24" fill="#1e293b"/>
+    <rect x="62" y="306" width="86" height="10" rx="4" fill="#1e293b"/>
+    <g transform="translate(436 108)">
+      <rect x="-12" y="-56" width="24" height="24" rx="5" fill="#334155"/>
+      <circle cx="0" cy="0" r="44" fill="#ef4444" opacity=".16"/>
+      <circle cx="0" cy="0" r="30" fill="#7f1d1d" stroke="#f87171" stroke-width="4"/>
+      <circle cx="0" cy="0" r="18" fill="#ef4444"/>
+      <circle cx="-6" cy="-6" r="6" fill="#fecaca" opacity=".85"/>
+      <path d="M-60 -20 l-18 -11 M60 -20 l18 -11 M-64 0 h-20 M64 0 h20" stroke="#f59e0b" stroke-width="5" stroke-linecap="round" opacity=".75"/>
+    </g>'''
+    return render_svg(_svg(w, h, art))
+
+
+def _split_desk():
+    w, h = SPLIT_PANEL_W, SPLIT_STAGE_BOTTOM - SPLIT_DESK_Y
+    art = f'''<defs>
+      <linearGradient id="dt" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#3d4b61"/><stop offset="100%" stop-color="#1e293b"/>
+      </linearGradient>
+      <linearGradient id="df" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#172235"/><stop offset="100%" stop-color="#080d17"/>
+      </linearGradient>
+    </defs>
+    <rect x="0" y="0" width="{w}" height="56" fill="url(#dt)"/>
+    <rect x="0" y="0" width="{w}" height="4" fill="#94a3b8" opacity=".6"/>
+    <rect x="0" y="50" width="{w}" height="6" fill="#0b1220" opacity=".7"/>
+    <rect x="0" y="56" width="{w}" height="{h - 56}" fill="url(#df)"/>
+    <rect x="0" y="56" width="{w}" height="4" fill="#f59e0b" opacity=".35"/>
+    <rect x="58" y="116" width="184" height="112" rx="12" fill="#111b2e" stroke="#2b3a52" stroke-width="3"/>
+    <rect x="298" y="116" width="184" height="112" rx="12" fill="#111b2e" stroke="#2b3a52" stroke-width="3"/>
+    <rect x="130" y="164" width="40" height="8" rx="4" fill="#475569"/>
+    <rect x="370" y="164" width="40" height="8" rx="4" fill="#475569"/>
+    <path d="M0 268 H536 M0 318 H536" stroke="#243147" stroke-width="2" opacity=".55"/>'''
+    return render_svg(_svg(w, h, art))
+
+
+def _split_laptop():
+    w, h = 300, 210
+    rows = "".join(
+        f'<rect x="78" y="{60 + i * 18}" width="{130 - (i % 3) * 26}" height="8" rx="3" '
+        f'fill="{"#a5f3fc" if i != 2 else "#fca5a5"}" opacity="{0.68 - i * 0.07:.2f}"/>'
+        for i in range(4))
+    art = f'''<defs>
+      <radialGradient id="lpg" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#67e8f9" stop-opacity=".34"/>
+        <stop offset="100%" stop-color="#67e8f9" stop-opacity="0"/>
+      </radialGradient>
+      <linearGradient id="lps" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#0e7490"/><stop offset="100%" stop-color="#082f49"/>
+      </linearGradient>
+    </defs>
+    <ellipse cx="145" cy="98" rx="140" ry="92" fill="url(#lpg)"/>
+    <rect x="57" y="20" width="176" height="132" rx="10" fill="#1e293b" stroke="#475569" stroke-width="4"/>
+    <rect x="67" y="30" width="156" height="112" rx="4" fill="url(#lps)"/>
+    <rect x="77" y="40" width="62" height="10" rx="4" fill="#a5f3fc" opacity=".85"/>
+    <rect x="187" y="40" width="26" height="10" rx="4" fill="#f87171" opacity=".9"/>
+    {rows}
+    <rect x="78" y="118" width="134" height="16" rx="4" fill="#7f1d1d" stroke="#f87171" stroke-width="2" opacity=".9"/>
+    <path d="M39 154 H251 L270 174 Q272 180 264 180 H26 Q18 180 20 174 Z" fill="#334155" stroke="#64748b" stroke-width="3"/>
+    <path d="M52 158 H238 L248 168 H42 Z" fill="#0f172a" opacity=".8"/>
+    <rect x="136" y="172" width="28" height="4" rx="2" fill="#94a3b8" opacity=".6"/>'''
+    return render_svg(_svg(w, h, art))
+
+
+def _split_divider():
+    h = SPLIT_STAGE_BOTTOM - SPLIT_STAGE_TOP
+    art = f'''<rect x="7" y="0" width="10" height="{h}" fill="#38bdf8" opacity=".2"/>
+    <rect x="8" y="0" width="8" height="{h}" fill="#e0f2fe"/>
+    <rect x="8" y="0" width="3" height="{h}" fill="#ffffff" opacity=".9"/>
+    <rect x="13" y="0" width="3" height="{h}" fill="#7dd3fc" opacity=".85"/>'''
+    return render_svg(_svg(24, h, art))
+
+
+@lru_cache(maxsize=1)
+def _split_on_call_badge():
+    font = _font(20)
+    label = "ON CALL"
+    text_w = math.ceil(font.getlength(label))
+    w, h = 53 + text_w, 38
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    draw.rounded_rectangle((1, 1, w - 2, h - 2), radius=(h - 2) // 2,
+                           fill=(8, 13, 24, 232), outline=(125, 211, 252, 130), width=2)
+    draw.ellipse((16, 14, 26, 24), fill=(248, 113, 113, 255))
+    draw.text((37, h // 2 - 1), label, font=font, fill=(224, 242, 254, 255), anchor="lm")
+    return img
+
+
+@lru_cache(maxsize=1)
+def _split_call_layers():
+    return (_split_left_home(), _split_right_wall(), _split_desk(),
+            _split_laptop(), _split_divider(), _split_on_call_badge())
+
+
+def draw_split_call_scene(frame, cast, speaker, emotion, listener_emotion, mouth, t, progress=0.0):
+    """Stage a two-location phone call: cozy caller on the left, scammer at a desk on the right."""
+    cast = cast or {}
+    if len(cast) < 2:
+        return
+    hero_name = "hero" if "hero" in cast else next(iter(cast), None)
+    scammer_name = "scammer" if "scammer" in cast and "scammer" != hero_name else next(
+        (name for name in cast if name != hero_name), None)
+    if hero_name is None or scammer_name is None:
+        return
+    hero_speaks = speaker == hero_name
+    scammer_speaks = speaker == scammer_name
+    left, right_wall, desk, laptop, divider, badge = _split_call_layers()
+
+    frame.alpha_composite(left, (0, SPLIT_STAGE_TOP))
+    frame.alpha_composite(right_wall, (SPLIT_RIGHT_X, SPLIT_STAGE_TOP))
+
+    hero_phase = t
+    hero = render_character(emotion if hero_speaks else listener_emotion,
+                            mouth if hero_speaks else "closed", blink_at(hero_phase),
+                            render_width=SPLIT_HERO_W, pose="holding_phone",
+                            body_mode="full", appearance=cast[hero_name])
+    hero_ground = round(hero.height * FULL_GROUND_Y / FULL_CHAR_VIEW_H)
+    hero_top = SPLIT_HERO_FEET_Y - hero_ground + round(idle_motion(hero_phase)["bob_y"] * 0.7)
+    frame.alpha_composite(hero, (SPLIT_HERO_X - hero.width // 2, hero_top))
+
+    scammer_phase = t + 0.8
+    scammer_emotion = emotion if scammer_speaks else listener_emotion
+    scammer = render_character(scammer_emotion, mouth if scammer_speaks else "closed",
+                               blink_at(scammer_phase), render_width=SPLIT_SCAMMER_W,
+                               pose="holding_phone", body_mode="half", appearance=cast[scammer_name])
+    if scammer_speaks:
+        scammer_dy = round(idle_motion(scammer_phase)["bob_y"] * 0.5)
+    elif listener_emotion in ("serious", "shocked"):
+        scammer_dy = round(2.0 * math.sin(t * 16) * (0.45 + 0.55 * progress))
+    else:
+        scammer_dy = round(idle_motion(scammer_phase)["bob_y"] * 0.4)
+    frame.alpha_composite(scammer, (SPLIT_SCAMMER_X - scammer.width // 2, SPLIT_SCAMMER_TOP + scammer_dy))
+
+    frame.alpha_composite(desk, (SPLIT_RIGHT_X, SPLIT_DESK_Y))
+    frame.alpha_composite(laptop, (SPLIT_LAPTOP_X, SPLIT_LAPTOP_Y))
+
+    if not scammer_speaks and listener_emotion in ("serious", "shocked"):
+        draw = ImageDraw.Draw(frame)
+        alpha = int(120 + 90 * min(1.0, max(0.0, progress)))
+        base_x, base_y = 986, 610 + scammer_dy
+        for (x1, y1), (x2, y2) in (((0, 0), (13, -17)), ((9, 12), (27, 8)), ((21, -9), (33, -25))):
+            draw.line((base_x + x1, base_y + y1, base_x + x2, base_y + y2),
+                      fill=(248, 113, 113, alpha), width=5)
+
+    frame.alpha_composite(divider, (SPLIT_DIVIDER_X - 12, SPLIT_STAGE_TOP))
+    frame.alpha_composite(badge, ((frame.width - badge.width) // 2, 350))
+
+
 HEADER_FONTS = [
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
     "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
