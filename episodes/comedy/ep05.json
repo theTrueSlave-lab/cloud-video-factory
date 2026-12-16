@@ -1,0 +1,159 @@
+{
+  "title": "Saying I'm Almost There While Still in Bed",
+  "voice": "en-NG-AbeoNeural",
+  "fps": 30,
+  "cast": {
+    "hero": {
+      "voice": "en-NG-AbeoNeural",
+      "shirt_color": "#2563EB",
+      "accent_color": "#F59E0B"
+    },
+    "friend": {
+      "voice": "en-US-AndrewNeural",
+      "shirt_color": "#DC2626",
+      "accent_color": "#38BDF8"
+    }
+  },
+  "scenes": [
+    {
+      "id": "beat_1",
+      "section_title": "20 Minutes Late",
+      "bg_theme": "outdoor_sky",
+      "camera": "zoom_in",
+      "split_call": true,
+      "speaker": "friend",
+      "character_emotion": "shocked",
+      "pose": "holding_phone",
+      "visual_type": "warning_alert",
+      "prop_label": "OUTSIDE YOUR GATE",
+      "prop_text": "Waiting 20 minutes in the sun while phone rings.",
+      "narration": "Bro, I have been standing outside your gate for twenty minutes! Where are you?"
+    },
+    {
+      "id": "beat_2",
+      "section_title": "The Classic Lie",
+      "bg_theme": "studio_dark",
+      "camera": "pan_left",
+      "split_call": true,
+      "speaker": "hero",
+      "character_emotion": "happy",
+      "pose": "holding_phone",
+      "visual_type": "card",
+      "prop_label": "CURRENT LOCATION: BED",
+      "prop_text": "Still wrapped in a blanket, zero shoes on.",
+      "narration": "Relax man, I am literally turning your corner right now! Two minutes tops!"
+    },
+    {
+      "id": "beat_3",
+      "section_title": "Landmark Check",
+      "bg_theme": "outdoor_sky",
+      "camera": "pan_right",
+      "split_call": true,
+      "speaker": "friend",
+      "character_emotion": "serious",
+      "pose": "crossed",
+      "visual_type": "card",
+      "prop_label": "SUSPICION RISING",
+      "prop_text": "Empty street, zero cars in sight.",
+      "narration": "Turning what corner? I am looking down the entire road and there are zero cars!"
+    },
+    {
+      "id": "beat_4",
+      "section_title": "Fake Car Horn",
+      "bg_theme": "studio_dark",
+      "camera": "zoom_in",
+      "split_call": true,
+      "speaker": "hero",
+      "character_emotion": "serious",
+      "pose": "pointing_up",
+      "visual_type": "warning_alert",
+      "prop_label": "MOUTH SOUND EFFECTS",
+      "prop_text": "'BEEP BEEP! MOVE THIS TRUCK!' (Still on pillow)",
+      "narration": "Beep beep! Sorry, a huge delivery truck just blocked the shortcut! Crazy traffic!"
+    },
+    {
+      "id": "beat_5",
+      "section_title": "Wind Tunnel Effect",
+      "bg_theme": "cyber_grid",
+      "camera": "pan_left",
+      "split_call": true,
+      "speaker": "hero",
+      "character_emotion": "happy",
+      "pose": "shrug",
+      "visual_type": "checklist",
+      "prop_label": "EXCUSE GENERATOR",
+      "prop_text": "Blow into mic | Blame red lights | Act out of breath",
+      "narration": "Can you hear that wind? I am sprinting past the pharmacy right now, almost at your gate!"
+    },
+    {
+      "id": "beat_6",
+      "section_title": "Echo Fail",
+      "bg_theme": "outdoor_sky",
+      "camera": "zoom_in",
+      "split_call": true,
+      "speaker": "friend",
+      "character_emotion": "shocked",
+      "pose": "pointing_up",
+      "visual_type": "warning_alert",
+      "prop_label": "AUDIO DETECTED",
+      "prop_text": "Ceiling fan squeak + mattress spring bounce.",
+      "narration": "Wait a second—why does your wind sound exactly like a squeaky bedroom ceiling fan?"
+    },
+    {
+      "id": "beat_7",
+      "section_title": "Doubling Down",
+      "bg_theme": "studio_dark",
+      "camera": "pan_right",
+      "split_call": true,
+      "speaker": "hero",
+      "character_emotion": "shocked",
+      "pose": "holding_phone",
+      "visual_type": "card",
+      "prop_label": "PANIC DEFENSE",
+      "prop_text": "Blaming bad network distortion.",
+      "narration": "That is just bad network static! Open the gate, I see your shirt right now!"
+    },
+    {
+      "id": "beat_8",
+      "section_title": "The Plot Twist",
+      "bg_theme": "outdoor_sky",
+      "camera": "zoom_out",
+      "split_call": true,
+      "speaker": "friend",
+      "character_emotion": "happy",
+      "pose": "crossed",
+      "visual_type": "shield_check",
+      "prop_label": "CAUGHT RED-HANDED",
+      "prop_text": "Standing right outside bedroom window.",
+      "narration": "Oh really? You see my shirt? Turn around and look at your bedroom window."
+    },
+    {
+      "id": "beat_9",
+      "section_title": "Busted",
+      "bg_theme": "studio_dark",
+      "camera": "zoom_in",
+      "split_call": true,
+      "speaker": "hero",
+      "character_emotion": "shocked",
+      "pose": "shrug",
+      "visual_type": "warning_alert",
+      "prop_label": "MISSION FAILED",
+      "prop_text": "Eye contact through the glass.",
+      "narration": "Wait—why are you knocking on my glass?! Give me five minutes to put on pants!"
+    },
+    {
+      "id": "beat_10",
+      "section_title": "Next Excuse",
+      "bg_theme": "outdoor_sky",
+      "camera": "static",
+      "split_call": true,
+      "speaker": "friend",
+      "character_emotion": "serious",
+      "pose": "holding_phone",
+      "visual_type": "card",
+      "prop_label": "FIVE MINUTES LATER",
+      "prop_text": "Still hasn't moved an inch.",
+      "narration": "Five minutes later I call back, and he still says the exact same thing."
+    }
+  ]
+}
