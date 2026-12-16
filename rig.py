@@ -276,6 +276,18 @@ def _arms(pose, shirt_edge=SHIRT_EDGE, skin_shade=SKIN_SHADE):
                    'rx="12" fill="#111827" stroke="#a5f3fc" stroke-width="4"/>'
                    '<rect x="329" y="507" width="42" height="77" rx="4" fill="#38bdf8"/>'
                    '<circle cx="350" cy="595" r="4" fill="#e0f2fe"/></g>' + hand(363, 584, -38))
+    elif pose == "checking_watch":
+        left = (arm("M 171 514 Q 116 592 194 604 Q 278 616 340 520")
+                + '<g transform="rotate(-20 332 512)">'
+                  '<rect x="318" y="494" width="30" height="34" rx="7" fill="#334155"/>'
+                  '<circle cx="333" cy="511" r="16" fill="#f8fafc" stroke="#f59e0b" stroke-width="4"/>'
+                  '<path d="M333 511 V500 M333 511 L341 517" stroke="#0f172a" stroke-width="3" '
+                  'stroke-linecap="round"/></g>' + hand(354, 488, 32))
+        right = (arm("M 389 514 Q 468 470 442 394 Q 434 366 420 340")
+                 + '<g transform="rotate(9 406 274)"><rect x="378" y="216" width="56" height="116" '
+                   'rx="12" fill="#111827" stroke="#a5f3fc" stroke-width="4"/>'
+                   '<rect x="386" y="234" width="40" height="76" rx="4" fill="#38bdf8"/>'
+                   '<circle cx="406" cy="322" r="4" fill="#e0f2fe"/></g>' + hand(420, 346, -28))
     elif pose == "shrug":
         left = arm("M 171 514 Q 123 619 91 588 Q 67 568 65 508") + hand(62, 479, -56, "palm")
         right = arm("M 389 514 Q 437 619 469 588 Q 493 568 495 508") + hand(498, 479, 56, "palm")
@@ -630,6 +642,158 @@ def _split_desk():
     return render_svg(_svg(w, h, art))
 
 
+@lru_cache(maxsize=1)
+def _split_bedroom_back():
+    w, h = SPLIT_PANEL_W, SPLIT_STAGE_BOTTOM - SPLIT_STAGE_TOP
+    stripes = "".join(f'<path d="M {x} 0 V 744"/>' for x in range(28, w, 52))
+    art = f'''<defs>
+      <linearGradient id="bdw" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#f6e8d4"/><stop offset="60%" stop-color="#edd4b6"/>
+        <stop offset="100%" stop-color="#dcb78f"/>
+      </linearGradient>
+      <linearGradient id="bdsky" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#7dd3fc"/><stop offset="100%" stop-color="#e0f2fe"/>
+      </linearGradient>
+      <linearGradient id="bdwood" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#b07243"/><stop offset="100%" stop-color="#774724"/>
+      </linearGradient>
+    </defs>
+    <rect width="{w}" height="{h}" fill="url(#bdw)"/>
+    <g stroke="#ffffff" stroke-width="2" opacity=".12">{stripes}</g>
+    <rect x="0" y="740" width="{w}" height="16" fill="#fff4e2" opacity=".8"/>
+    <rect x="326" y="56" width="194" height="238" rx="14" fill="url(#bdwood)" stroke="#4d2f1c" stroke-width="6"/>
+    <rect x="340" y="70" width="166" height="210" rx="6" fill="url(#bdsky)"/>
+    <circle cx="470" cy="108" r="17" fill="#fff7cc"/>
+    <ellipse cx="392" cy="140" rx="36" ry="12" fill="#ffffff" opacity=".9"/>
+    <path d="M340 236 Q376 192 414 224 T506 202 V280 H340Z" fill="#86efac" opacity=".55"/>
+    <path d="M340 254 Q392 218 438 246 T506 232 V280 H340Z" fill="#4ade80" opacity=".45"/>
+    <path d="M423 70 V280 M340 176 H506" stroke="#f8fafc" stroke-width="8" opacity=".8"/>
+    <path d="M354 82 L390 116" stroke="#ffffff" stroke-width="7" opacity=".28"/>
+    <path d="M312 46 Q336 112 324 198 Q318 252 334 292 L304 292 Q312 208 300 138 Q294 86 312 46Z" fill="#c08457"/>
+    <path d="M534 46 Q510 112 522 198 Q528 252 512 292 L542 292 V46Z" fill="#c08457"/>
+    <rect x="318" y="286" width="210" height="16" rx="7" fill="#8b5a34"/>
+    <rect x="86" y="300" width="104" height="452" rx="26" fill="url(#bdwood)" stroke="#5f3b20" stroke-width="6"/>
+    <rect x="100" y="318" width="76" height="416" rx="20" fill="#a97144"/>
+    <g fill="#7a4b28" opacity=".5">
+      <circle cx="138" cy="380" r="5"/><circle cx="138" cy="470" r="5"/>
+      <circle cx="138" cy="560" r="5"/><circle cx="138" cy="650" r="5"/>
+    </g>
+    <rect x="0" y="530" width="86" height="218" rx="10" fill="url(#bdwood)" stroke="#5f3b20" stroke-width="5"/>
+    <rect x="0" y="516" width="94" height="22" rx="8" fill="#a97144"/>
+    <rect x="16" y="584" width="54" height="48" rx="6" fill="#a97144" stroke="#6b4328" stroke-width="3"/>
+    <circle cx="43" cy="608" r="5" fill="#f5c76d"/>
+    <rect x="10" y="748" width="16" height="42" rx="5" fill="#5f3b20"/>
+    <rect x="60" y="748" width="16" height="42" rx="5" fill="#5f3b20"/>
+    <rect x="12" y="478" width="64" height="40" rx="10" fill="#1e293b" stroke="#0f172a" stroke-width="4"/>
+    <rect x="19" y="485" width="50" height="26" rx="5" fill="#bae6fd"/>
+    <circle cx="28" cy="472" r="7" fill="#1e293b"/><circle cx="60" cy="472" r="7" fill="#1e293b"/>
+    <path d="M36 498 L44 489 M44 498 L44 489" stroke="#0f172a" stroke-width="3" stroke-linecap="round"/>
+    <rect x="20" y="518" width="8" height="6" fill="#1e293b"/><rect x="60" y="518" width="8" height="6" fill="#1e293b"/>
+    <rect x="86" y="700" width="450" height="228" rx="34" fill="#7c4a2a"/>
+    <rect x="94" y="700" width="442" height="142" rx="42" fill="#f8f1e3" stroke="#d9c3a4" stroke-width="5"/>
+    <rect x="94" y="816" width="442" height="62" rx="18" fill="#e9d8bd"/>
+    <rect x="112" y="890" width="24" height="52" rx="8" fill="#5f3b20"/>
+    <rect x="500" y="890" width="24" height="52" rx="8" fill="#5f3b20"/>
+    <path d="M116 660 Q206 616 330 656 Q362 690 338 748 Q222 782 106 746 Q80 704 116 660Z"
+          fill="#fffaf0" stroke="#dcc6a5" stroke-width="5"/>
+    <path d="M144 686 Q228 660 314 690" stroke="#ead9c0" stroke-width="4" fill="none" opacity=".8"/>
+    <rect x="0" y="916" width="{w}" height="110" fill="#a66b42"/>
+    <g stroke="#84502f" stroke-width="3" opacity=".45">
+      <path d="M0 940 H536 M0 966 H536 M0 992 H536"/>
+      <path d="M70 916 V1026 M220 916 V1026 M370 916 V1026 M500 916 V1026"/>
+    </g>
+    <ellipse cx="300" cy="1002" rx="248" ry="28" fill="#c98a5b" opacity=".55"/>'''
+    return render_svg(_svg(w, h, art))
+
+
+@lru_cache(maxsize=1)
+def _split_bedroom_blanket():
+    w, h = SPLIT_PANEL_W, SPLIT_STAGE_BOTTOM - SPLIT_STAGE_TOP
+    art = f'''<defs>
+      <linearGradient id="bdq" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#60c5e8"/><stop offset="55%" stop-color="#3b82c4"/>
+        <stop offset="100%" stop-color="#24468f"/>
+      </linearGradient>
+    </defs>
+    <path d="M100 838 Q170 806 242 828 Q316 852 392 814 Q456 786 536 816 V946 Q424 980 308 954
+             Q184 986 96 950 Q76 900 100 838Z" fill="url(#bdq)" stroke="#1d3b74" stroke-width="7"/>
+    <path d="M162 842 Q142 894 150 948 M278 850 Q264 902 270 960 M404 826 Q430 876 418 952
+             M482 822 Q506 876 494 944" fill="none" stroke="#b9ecff" stroke-width="6"
+          opacity=".32" stroke-dasharray="13 11"/>
+    <path d="M104 840 Q180 812 252 832 Q330 856 402 818 Q464 792 534 818"
+          fill="none" stroke="#e7fbff" stroke-width="9" opacity=".6"/>
+    <path d="M100 838 Q150 872 142 912 L118 954 Q92 910 100 838Z" fill="#8fe6ff" opacity=".9"/>
+    <path d="M100 838 Q132 868 130 910" fill="none" stroke="#ffffff" stroke-width="7" opacity=".5"/>'''
+    return render_svg(_svg(w, h, art))
+
+
+@lru_cache(maxsize=1)
+def _split_street_back():
+    w, h = SPLIT_PANEL_W, SPLIT_STAGE_BOTTOM - SPLIT_STAGE_TOP
+    clouds = "".join(
+        f'<g opacity=".92" transform="translate({x} {y})"><ellipse rx="52" ry="21" fill="#ffffff"/>'
+        f'<ellipse cx="38" cy="6" rx="38" ry="16" fill="#ffffff"/>'
+        f'<ellipse cx="-38" cy="7" rx="31" ry="14" fill="#ffffff"/></g>'
+        for x, y in ((92, 96), (286, 48), (430, 154)))
+    bushes = "".join(
+        f'<g transform="translate({x} 772)"><circle cx="0" cy="0" r="34" fill="#15803d"/>'
+        f'<circle cx="-26" cy="12" r="26" fill="#166534"/>'
+        f'<circle cx="27" cy="10" r="25" fill="#22c55e"/></g>'
+        for x in (34, 76, 488, 520))
+    bars = "".join(f'<rect x="{x}" y="596" width="8" height="196" rx="3" fill="#334155"/>'
+                   for x in range(322, 492, 24))
+    art = f'''<defs>
+      <linearGradient id="stsky" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#0ea5e9"/><stop offset="55%" stop-color="#7dd3fc"/>
+        <stop offset="100%" stop-color="#e0f2fe"/>
+      </linearGradient>
+      <linearGradient id="stwall" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#efe0c4"/><stop offset="100%" stop-color="#c9ad83"/>
+      </linearGradient>
+      <linearGradient id="stwalk" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#d7dee7"/><stop offset="100%" stop-color="#aeb9c7"/>
+      </linearGradient>
+      <radialGradient id="stlamp" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="#fef3c7" stop-opacity=".85"/>
+        <stop offset="100%" stop-color="#fef3c7" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+    <rect width="{w}" height="{h}" fill="url(#stsky)"/>
+    <circle cx="430" cy="72" r="34" fill="#fff7cc"/>
+    <circle cx="430" cy="72" r="62" fill="#fff7cc" opacity=".22"/>
+    {clouds}
+    <path d="M0 560 Q80 510 156 548 T332 532 Q430 510 536 552 V620 H0Z" fill="#86efac" opacity=".6"/>
+    <rect x="0" y="602" width="{w}" height="190" fill="url(#stwall)"/>
+    <rect x="0" y="590" width="{w}" height="16" rx="5" fill="#b49064"/>
+    <g stroke="#b99b72" stroke-width="3" opacity=".55">
+      <path d="M0 646 H536 M0 698 H536 M0 750 H536"/>
+      <path d="M58 606 V792 M126 606 V792 M194 606 V792 M262 606 V792"/>
+    </g>
+    <rect x="300" y="584" width="214" height="214" rx="8" fill="#7f8fa6" opacity=".35"/>
+    {bars}
+    <path d="M310 790 V600 Q402 548 494 600 V790" fill="none" stroke="#334155" stroke-width="9"/>
+    <circle cx="480" cy="700" r="7" fill="#facc15"/>
+    {bushes}
+    <rect x="0" y="786" width="{w}" height="214" fill="url(#stwalk)"/>
+    <g stroke="#94a3b8" stroke-width="3" opacity=".7">
+      <path d="M0 832 H536 M0 884 H536 M0 940 H536 M0 992 H536"/>
+      <path d="M46 790 L18 1000 M148 790 L134 1000 M256 790 L260 1000 M362 790 L382 1000 M466 790 L500 1000"/>
+    </g>
+    <rect x="0" y="1000" width="{w}" height="10" fill="#7c8796"/>
+    <rect x="0" y="1010" width="{w}" height="16" fill="#556070"/>
+    <g>
+      <rect x="40" y="236" width="12" height="656" rx="6" fill="#334155"/>
+      <rect x="18" y="880" width="56" height="14" rx="7" fill="#1e293b"/>
+      <path d="M46 242 Q46 206 84 206" fill="none" stroke="#334155" stroke-width="12" stroke-linecap="round"/>
+      <ellipse cx="98" cy="212" rx="52" ry="52" fill="url(#stlamp)"/>
+      <path d="M82 190 H114 L124 224 H72Z" fill="#1e293b" stroke="#0f172a" stroke-width="4" stroke-linejoin="round"/>
+      <rect x="86" y="220" width="24" height="12" rx="4" fill="#fef3c7"/>
+    </g>
+    <path d="M0 810 Q30 780 62 812 Q94 780 126 812" fill="none" stroke="#16a34a" stroke-width="22" stroke-linecap="round"/>
+    <path d="M410 812 Q434 786 460 812 Q486 786 514 812" fill="none" stroke="#16a34a" stroke-width="22" stroke-linecap="round"/>'''
+    return render_svg(_svg(w, h, art))
+
+
 def _split_laptop():
     w, h = 300, 210
     rows = "".join(
@@ -688,8 +852,25 @@ def _split_call_layers():
             _split_laptop(), _split_divider(), _split_on_call_badge())
 
 
-def draw_split_call_scene(frame, cast, speaker, emotion, listener_emotion, mouth, t, progress=0.0):
-    """Stage a two-location phone call: cozy caller on the left, scammer at a desk on the right."""
+def _draw_bedroom_peek(frame, appearance, t, emotion, mouth):
+    """Draw the caller's friend peeking through the bedroom window glass."""
+    face = render_character(emotion, mouth, blink_at(t + 0.4), render_width=200,
+                            body_mode="half", appearance=appearance)
+    face = face.crop((30, 10, 170, 220))
+    x, y = 350, SPLIT_STAGE_TOP + 70
+    frame.alpha_composite(face, (x, y))
+    glass = Image.new("RGBA", (166, 210), (125, 211, 252, 34))
+    frame.alpha_composite(glass, (340, y))
+    draw = ImageDraw.Draw(frame, "RGBA")
+    draw.line((423, y, 423, y + 210), fill=(248, 250, 252, 225), width=8)
+    draw.line((340, y + 106, 506, y + 106), fill=(248, 250, 252, 225), width=8)
+    draw.line((356, y + 46, 396, y + 12), fill=(255, 255, 255, 70), width=6)
+    draw.line((366, y + 76, 410, y + 24), fill=(255, 255, 255, 50), width=4)
+
+
+def draw_split_call_scene(frame, cast, speaker, emotion, listener_emotion, mouth, t, progress=0.0,
+                          left_scene="living_room", right_scene="scammer_desk", window_peek=False):
+    """Stage a two-location phone call with optional per-panel scene staging."""
     cast = cast or {}
     if len(cast) < 2:
         return
@@ -698,45 +879,79 @@ def draw_split_call_scene(frame, cast, speaker, emotion, listener_emotion, mouth
         (name for name in cast if name != hero_name), None)
     if hero_name is None or scammer_name is None:
         return
+    if left_scene not in ("living_room", "bedroom_bed"):
+        left_scene = "living_room"
+    if right_scene not in ("scammer_desk", "street_outside"):
+        right_scene = "scammer_desk"
     hero_speaks = speaker == hero_name
     scammer_speaks = speaker == scammer_name
     left, right_wall, desk, laptop, divider, badge = _split_call_layers()
 
-    frame.alpha_composite(left, (0, SPLIT_STAGE_TOP))
-    frame.alpha_composite(right_wall, (SPLIT_RIGHT_X, SPLIT_STAGE_TOP))
-
-    hero_phase = t
-    hero = render_character(emotion if hero_speaks else listener_emotion,
-                            mouth if hero_speaks else "closed", blink_at(hero_phase),
-                            render_width=SPLIT_HERO_W, pose="holding_phone",
-                            body_mode="full", appearance=cast[hero_name])
-    hero_ground = round(hero.height * FULL_GROUND_Y / FULL_CHAR_VIEW_H)
-    hero_top = SPLIT_HERO_FEET_Y - hero_ground + round(idle_motion(hero_phase)["bob_y"] * 0.7)
-    frame.alpha_composite(hero, (SPLIT_HERO_X - hero.width // 2, hero_top))
-
-    scammer_phase = t + 0.8
-    scammer_emotion = emotion if scammer_speaks else listener_emotion
-    scammer = render_character(scammer_emotion, mouth if scammer_speaks else "closed",
-                               blink_at(scammer_phase), render_width=SPLIT_SCAMMER_W,
-                               pose="holding_phone", body_mode="half", appearance=cast[scammer_name])
-    if scammer_speaks:
-        scammer_dy = round(idle_motion(scammer_phase)["bob_y"] * 0.5)
-    elif listener_emotion in ("serious", "shocked"):
-        scammer_dy = round(2.0 * math.sin(t * 16) * (0.45 + 0.55 * progress))
+    if left_scene == "bedroom_bed":
+        frame.alpha_composite(_split_bedroom_back(), (0, SPLIT_STAGE_TOP))
+        if window_peek:
+            peek_emotion = emotion if scammer_speaks else "happy"
+            _draw_bedroom_peek(frame, cast[scammer_name], t, peek_emotion,
+                               mouth if scammer_speaks else "closed")
+        hero = render_character(emotion if hero_speaks else listener_emotion,
+                                mouth if hero_speaks else "closed", blink_at(t),
+                                render_width=380, pose="holding_phone",
+                                body_mode="reclining", appearance=cast[hero_name])
+        hero_bob = round(idle_motion(t)["bob_y"] * 0.35)
+        frame.alpha_composite(hero, (18, SPLIT_STAGE_TOP + 390 + hero_bob))
+        frame.alpha_composite(_split_bedroom_blanket(), (0, SPLIT_STAGE_TOP))
     else:
-        scammer_dy = round(idle_motion(scammer_phase)["bob_y"] * 0.4)
-    frame.alpha_composite(scammer, (SPLIT_SCAMMER_X - scammer.width // 2, SPLIT_SCAMMER_TOP + scammer_dy))
+        frame.alpha_composite(left, (0, SPLIT_STAGE_TOP))
+        hero_phase = t
+        hero = render_character(emotion if hero_speaks else listener_emotion,
+                                mouth if hero_speaks else "closed", blink_at(hero_phase),
+                                render_width=SPLIT_HERO_W, pose="holding_phone",
+                                body_mode="full", appearance=cast[hero_name])
+        hero_ground = round(hero.height * FULL_GROUND_Y / FULL_CHAR_VIEW_H)
+        hero_top = SPLIT_HERO_FEET_Y - hero_ground + round(idle_motion(hero_phase)["bob_y"] * 0.7)
+        frame.alpha_composite(hero, (SPLIT_HERO_X - hero.width // 2, hero_top))
 
-    frame.alpha_composite(desk, (SPLIT_RIGHT_X, SPLIT_DESK_Y))
-    frame.alpha_composite(laptop, (SPLIT_LAPTOP_X, SPLIT_LAPTOP_Y))
-
-    if not scammer_speaks and listener_emotion in ("serious", "shocked"):
-        draw = ImageDraw.Draw(frame)
-        alpha = int(120 + 90 * min(1.0, max(0.0, progress)))
-        base_x, base_y = 986, 610 + scammer_dy
-        for (x1, y1), (x2, y2) in (((0, 0), (13, -17)), ((9, 12), (27, 8)), ((21, -9), (33, -25))):
-            draw.line((base_x + x1, base_y + y1, base_x + x2, base_y + y2),
-                      fill=(248, 113, 113, alpha), width=5)
+    if right_scene == "street_outside":
+        frame.alpha_composite(_split_street_back(), (SPLIT_RIGHT_X, SPLIT_STAGE_TOP))
+        friend_phase = t + 0.8
+        friend_emotion = emotion if scammer_speaks else listener_emotion
+        friend = render_character(friend_emotion, mouth if scammer_speaks else "closed",
+                                  blink_at(friend_phase), render_width=380,
+                                  pose="checking_watch", body_mode="full",
+                                  appearance=cast[scammer_name])
+        friend_ground = round(friend.height * FULL_GROUND_Y / FULL_CHAR_VIEW_H)
+        if scammer_speaks:
+            friend_dy = round(idle_motion(friend_phase)["bob_y"] * 0.5)
+        elif listener_emotion in ("serious", "shocked"):
+            friend_dy = round(2.0 * math.sin(t * 16) * (0.45 + 0.55 * progress))
+        else:
+            friend_dy = round(idle_motion(friend_phase)["bob_y"] * 0.4)
+        frame.alpha_composite(friend, (SPLIT_SCAMMER_X - friend.width // 2,
+                                       SPLIT_HERO_FEET_Y - friend_ground + friend_dy))
+    else:
+        frame.alpha_composite(right_wall, (SPLIT_RIGHT_X, SPLIT_STAGE_TOP))
+        scammer_phase = t + 0.8
+        scammer_emotion = emotion if scammer_speaks else listener_emotion
+        scammer = render_character(scammer_emotion, mouth if scammer_speaks else "closed",
+                                   blink_at(scammer_phase), render_width=SPLIT_SCAMMER_W,
+                                   pose="holding_phone", body_mode="half", appearance=cast[scammer_name])
+        if scammer_speaks:
+            scammer_dy = round(idle_motion(scammer_phase)["bob_y"] * 0.5)
+        elif listener_emotion in ("serious", "shocked"):
+            scammer_dy = round(2.0 * math.sin(t * 16) * (0.45 + 0.55 * progress))
+        else:
+            scammer_dy = round(idle_motion(scammer_phase)["bob_y"] * 0.4)
+        frame.alpha_composite(scammer, (SPLIT_SCAMMER_X - scammer.width // 2,
+                                        SPLIT_SCAMMER_TOP + scammer_dy))
+        frame.alpha_composite(desk, (SPLIT_RIGHT_X, SPLIT_DESK_Y))
+        frame.alpha_composite(laptop, (SPLIT_LAPTOP_X, SPLIT_LAPTOP_Y))
+        if not scammer_speaks and listener_emotion in ("serious", "shocked"):
+            draw = ImageDraw.Draw(frame)
+            alpha = int(120 + 90 * min(1.0, max(0.0, progress)))
+            base_x, base_y = 986, 610 + scammer_dy
+            for (x1, y1), (x2, y2) in (((0, 0), (13, -17)), ((9, 12), (27, 8)), ((21, -9), (33, -25))):
+                draw.line((base_x + x1, base_y + y1, base_x + x2, base_y + y2),
+                          fill=(248, 113, 113, alpha), width=5)
 
     frame.alpha_composite(divider, (SPLIT_DIVIDER_X - 12, SPLIT_STAGE_TOP))
     frame.alpha_composite(badge, ((frame.width - badge.width) // 2, 350))

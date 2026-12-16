@@ -295,6 +295,9 @@ class SceneAssets:
         self.dialogue = len(cast) == 2
         self.split_call = scene.get("split_call") is True and len(cast) == 2
         self.split_cast = cast if self.split_call else None
+        self.left_scene = scene.get("left_scene", "living_room")
+        self.right_scene = scene.get("right_scene", "scammer_desk")
+        self.window_peek = scene.get("window_peek") is True
         self.thought_cast = (cast if scene.get("thought_bubble") is True and cast.keys() == {"hero", "brain"}
                              and not self.split_call else None)
         self.compact_layout = self.dialogue or self.body_mode == "full" or self.split_call
@@ -355,7 +358,9 @@ class SceneAssets:
             duration = self.timeline["duration"] or 1.0
             progress = min(1.0, max(0.0, (t - self.timeline["start"]) / duration))
             rig.draw_split_call_scene(frame, self.split_cast, self.speaker, self.emotion,
-                                      self.listener_emotion, mouth, t, progress)
+                                      self.listener_emotion, mouth, t, progress,
+                                      left_scene=self.left_scene, right_scene=self.right_scene,
+                                      window_peek=self.window_peek)
             return
         if self.thought_cast:
             rig.draw_thought_scene(frame, self.thought_cast, self.speaker, self.emotion, self.listener_emotion,
