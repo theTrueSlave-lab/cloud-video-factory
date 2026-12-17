@@ -1,0 +1,159 @@
+{
+  "title": "Ordering Food With the Friend Who Isn't Hungry",
+  "voice": "en-NG-AbeoNeural",
+  "fps": 30,
+  "cast": {
+    "hero": {
+      "voice": "en-NG-AbeoNeural",
+      "shirt_color": "#2563EB",
+      "accent_color": "#F59E0B"
+    },
+    "friend": {
+      "voice": "en-US-AndrewNeural",
+      "shirt_color": "#DC2626",
+      "accent_color": "#38BDF8"
+    }
+  },
+  "scenes": [
+    {
+      "id": "beat_1",
+      "section_title": "I'm Not Hungry",
+      "bg_theme": "studio_dark",
+      "camera": "zoom_in",
+      "speaker": "friend",
+      "character_emotion": "happy",
+      "pose": "crossed",
+      "table_prop": "food_full",
+      "visual_type": "card",
+      "prop_label": "BIGGEST LIE EVER",
+      "prop_text": "Hands crossed: 'I literally just ate.'",
+      "narration": "No thanks bro, I already ate at home. I am completely full!"
+    },
+    {
+      "id": "beat_2",
+      "section_title": "Hot Food Arrives",
+      "bg_theme": "studio_dark",
+      "camera": "pan_left",
+      "speaker": "hero",
+      "character_emotion": "happy",
+      "pose": "pointing_up",
+      "table_prop": "food_full",
+      "visual_type": "shield_check",
+      "prop_label": "PEACEFUL MEAL",
+      "prop_text": "Hot plate secured. Zero sharing needed.",
+      "narration": "Alright then, more for me. I have been starving all day!"
+    },
+    {
+      "id": "beat_3",
+      "section_title": "One Small Taste",
+      "bg_theme": "studio_dark",
+      "camera": "zoom_in",
+      "speaker": "friend",
+      "character_emotion": "neutral",
+      "pose": "shrug",
+      "table_prop": "food_full",
+      "visual_type": "warning_alert",
+      "prop_label": "THE TRAP STARTS",
+      "prop_text": "Just 1% of the plate... supposedly.",
+      "narration": "Wait, let me just taste one tiny spoon so I know if it is good."
+    },
+    {
+      "id": "beat_4",
+      "section_title": "Chef Critique",
+      "bg_theme": "studio_dark",
+      "camera": "pan_right",
+      "speaker": "friend",
+      "character_emotion": "serious",
+      "pose": "pointing_up",
+      "table_prop": "food_half",
+      "visual_type": "card",
+      "prop_label": "MICHELIN REVIEW",
+      "prop_text": "Takes a massive bite, critiques the salt.",
+      "narration": "Hmm, needs a little more pepper. Let me take one more bite to be sure."
+    },
+    {
+      "id": "beat_5",
+      "section_title": "Still Not Eating",
+      "bg_theme": "outdoor_sky",
+      "camera": "zoom_in",
+      "speaker": "hero",
+      "character_emotion": "shocked",
+      "pose": "shrug",
+      "table_prop": "food_half",
+      "visual_type": "warning_alert",
+      "prop_label": "HALF GONE ALREADY",
+      "prop_text": "Wait—didn't you just eat at home?!",
+      "narration": "Bro, you just ate half the plate! I thought you were completely full!"
+    },
+    {
+      "id": "beat_6",
+      "section_title": "Excuse Mode",
+      "bg_theme": "studio_dark",
+      "camera": "pan_left",
+      "speaker": "friend",
+      "character_emotion": "happy",
+      "pose": "crossed",
+      "table_prop": "food_half",
+      "visual_type": "checklist",
+      "prop_label": "FRIEND LOGIC",
+      "prop_text": "Just tasting | Helping you finish | Zero calories",
+      "narration": "I am not even eating! I am just helping you make sure it does not get cold!"
+    },
+    {
+      "id": "beat_7",
+      "section_title": "3-Second Mistake",
+      "bg_theme": "studio_dark",
+      "camera": "pan_right",
+      "speaker": "hero",
+      "character_emotion": "neutral",
+      "pose": "pointing_up",
+      "table_prop": "food_half",
+      "visual_type": "card",
+      "prop_label": "BIGGEST ERROR",
+      "prop_text": "Stepping away for 3 seconds to get a napkin.",
+      "narration": "Hold on, let me grab a napkin real quick. Do not touch my chicken."
+    },
+    {
+      "id": "beat_8",
+      "section_title": "The Empty Plate",
+      "bg_theme": "studio_dark",
+      "camera": "zoom_in",
+      "speaker": "hero",
+      "character_emotion": "shocked",
+      "pose": "holding_phone",
+      "table_prop": "food_empty",
+      "visual_type": "warning_alert",
+      "prop_label": "CRIME SCENE",
+      "prop_text": "Literally only crumbs and a fork left.",
+      "narration": "Wait a second—where did my entire plate of food just go?!"
+    },
+    {
+      "id": "beat_9",
+      "section_title": "Zero Remorse",
+      "bg_theme": "studio_dark",
+      "camera": "zoom_out",
+      "speaker": "friend",
+      "character_emotion": "happy",
+      "pose": "shrug",
+      "table_prop": "food_empty",
+      "visual_type": "card",
+      "prop_label": "FINAL VERDICT",
+      "prop_text": "'Honestly, it wasn't even that good.'",
+      "narration": "Honestly bro, the food was not even that good. I saved you."
+    },
+    {
+      "id": "beat_10",
+      "section_title": "Next Order",
+      "bg_theme": "outdoor_sky",
+      "camera": "static",
+      "speaker": "hero",
+      "character_emotion": "serious",
+      "pose": "crossed",
+      "table_prop": "food_empty",
+      "visual_type": "card",
+      "prop_label": "ORDERING ROUND 2",
+      "prop_text": "Friend already lining up for Round 2.",
+      "narration": "So I ask if he wants me to order another plate, and guess what he says."
+    }
+  ]
+}

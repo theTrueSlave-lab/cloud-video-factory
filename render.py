@@ -300,6 +300,8 @@ class SceneAssets:
         self.window_peek = scene.get("window_peek") is True
         self.thought_cast = (cast if scene.get("thought_bubble") is True and cast.keys() == {"hero", "brain"}
                              and not self.split_call else None)
+        self.table_prop = (scene.get("table_prop") if self.dialogue and not self.split_call
+                           and not self.thought_cast else None)
         self.compact_layout = self.dialogue or self.body_mode == "full" or self.split_call
         self.camera = scene.get("camera", "static")
         if self.camera not in rig.CAMERAS:
@@ -465,6 +467,8 @@ class SceneAssets:
         progress = min(1.0, max(0.0, (t - self.timeline["start"]) / duration))
         frame = compose_background(self.layers, self.camera, progress, self.output_scale)
         self._draw_character(frame, t)
+        if self.table_prop:
+            rig.draw_table_prop(frame, self.table_prop)
         self._draw_header(frame)
         self._draw_prop_card(frame, progress)
         self._draw_captions(frame, t)

@@ -505,6 +505,80 @@ def draw_thought_scene(frame, cast, speaker, emotion, listener_emotion, pose, li
         draw.ellipse((x-r, y-r, x+r, y+r), fill='white', outline='#b2dbff', width=4)
 
 
+TABLE_STATES = ("food_full", "food_half", "food_empty")
+TABLE_LAYER_TOP = 1095
+
+
+@lru_cache(maxsize=3)
+def _table_prop_layer(state):
+    """Warm foreground dining table with a plate that empties across the episode."""
+    steam = ""
+    if state != "food_empty":
+        specs = ((482, 112), (540, 104), (598, 114))[:(2 if state == "food_half" else 3)]
+        steam = "".join(
+            f'<path d="M {x} {y} q -12 -14 0 -28 q 12 -14 0 -28" fill="none" stroke="#f8fafc" '
+            f'stroke-width="6" stroke-linecap="round" opacity="0.55"/>' for x, y in specs)
+    crumbs = food = ""
+    if state == "food_full":
+        fries = "".join(
+            f'<rect x="{x}" y="{y}" width="16" height="68" rx="7" fill="#fbbf24" stroke="#d97706" '
+            f'stroke-width="3" transform="rotate({r} {x + 8} {y + 34})"/>'
+            for x, y, r in ((472, 126, -16), (492, 116, -5), (512, 120, 6), (532, 132, 16)))
+        food = fries + '''
+          <path d="M 428 202 Q 424 158 480 148 Q 536 140 558 172 Q 572 198 544 206 Q 480 216 428 202 Z" fill="#fffdf4" stroke="#e2d3b3" stroke-width="4"/>
+          <g fill="none" stroke="#dbc9a3" stroke-width="3" stroke-linecap="round"><path d="M 452 178 q 6 -5 12 0 M 476 164 q 6 -5 12 0 M 502 182 q 6 -5 12 0 M 526 168 q 6 -5 12 0"/></g>
+          <g transform="rotate(-18 604 178)">
+            <rect x="628" y="164" width="36" height="15" rx="7" fill="#f5ead4" stroke="#d6c3a0" stroke-width="3"/>
+            <path d="M 566 150 Q 606 138 634 162 Q 646 190 614 204 Q 574 212 562 184 Q 556 164 566 150 Z" fill="#d97706" stroke="#92400e" stroke-width="4"/>
+            <path d="M 586 166 Q 606 158 622 170" fill="none" stroke="#fbbf24" stroke-width="5" stroke-linecap="round"/>
+          </g>
+          <circle cx="548" cy="198" r="7" fill="#22c55e"/><circle cx="564" cy="204" r="6" fill="#16a34a"/>'''
+    elif state == "food_half":
+        food = '''
+          <rect x="458" y="132" width="15" height="64" rx="7" fill="#fbbf24" stroke="#d97706" stroke-width="3" transform="rotate(-12 465 164)"/>
+          <rect x="478" y="122" width="15" height="70" rx="7" fill="#fbbf24" stroke="#d97706" stroke-width="3" transform="rotate(4 485 157)"/>
+          <path d="M 426 200 Q 424 166 466 156 Q 506 150 520 174 Q 528 196 506 204 Q 462 212 426 200 Z" fill="#fffdf4" stroke="#e2d3b3" stroke-width="4"/>
+          <g fill="none" stroke="#dbc9a3" stroke-width="3" stroke-linecap="round"><path d="M 446 180 q 6 -5 12 0 M 472 168 q 6 -5 12 0 M 494 184 q 6 -5 12 0"/></g>
+          <path d="M 512 168 Q 538 152 554 176 Q 558 198 536 204 Q 514 204 508 186 Z" fill="#d97706" stroke="#92400e" stroke-width="4"/>
+          <path d="M 524 174 Q 538 168 546 178" fill="none" stroke="#fbbf24" stroke-width="4" stroke-linecap="round"/>
+          <circle cx="556" cy="206" r="4" fill="#d6b284"/><circle cx="580" cy="196" r="3" fill="#c9a273"/>'''
+    else:
+        crumbs = '''<g fill="#c9a273"><circle cx="480" cy="188" r="5"/><circle cx="512" cy="204" r="4"/><circle cx="566" cy="192" r="5"/><circle cx="600" cy="206" r="3.5"/><circle cx="546" cy="176" r="3"/></g>
+          <g fill="#a9794a"><circle cx="596" cy="178" r="3"/><circle cx="466" cy="204" r="3"/></g>'''
+        food = '''
+          <g transform="rotate(-30 546 190)">
+            <path d="M 454 190 H 598" stroke="#64748b" stroke-width="15" stroke-linecap="round"/>
+            <path d="M 454 190 H 598" stroke="#e2e8f0" stroke-width="9" stroke-linecap="round"/>
+            <path d="M 598 190 L 622 177 M 598 190 L 624 190 M 598 190 L 622 203" stroke="#64748b" stroke-width="13" stroke-linecap="round"/>
+            <path d="M 598 190 L 620 178 M 598 190 L 622 190 M 598 190 L 620 202" stroke="#e2e8f0" stroke-width="8" stroke-linecap="round"/>
+          </g>
+          <g transform="rotate(26 534 190)">
+            <path d="M 462 190 H 606" stroke="#64748b" stroke-width="15" stroke-linecap="round"/>
+            <path d="M 462 190 H 606" stroke="#cbd5e1" stroke-width="9" stroke-linecap="round"/>
+            <ellipse cx="450" cy="190" rx="21" ry="15" fill="#cbd5e1" stroke="#64748b" stroke-width="4"/>
+          </g>'''
+    art = f'''<defs>
+      <linearGradient id="tableTop" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#c97b3d"/><stop offset="100%" stop-color="#a85f2b"/></linearGradient>
+      <linearGradient id="tableFront" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#8a4b22"/><stop offset="100%" stop-color="#5f3016"/></linearGradient>
+    </defs>
+    <ellipse cx="540" cy="212" rx="172" ry="48" fill="#000000" opacity="0.18"/>
+    <path d="M 88 145 H 992 L 1080 225 H 0 Z" fill="url(#tableTop)" stroke="#7c3f18" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M 88 145 H 992" stroke="#e7a467" stroke-width="5" opacity="0.65" stroke-linecap="round"/>
+    <path d="M 0 225 H 1080 V 288 Q 1080 298 1070 298 H 10 Q 0 298 0 288 Z" fill="url(#tableFront)"/>
+    <path d="M 0 225 H 1080 V 239 H 0 Z" fill="#b86f38" opacity="0.85"/>
+    <g stroke="#4f2812" stroke-width="3" opacity="0.4" stroke-linecap="round"><path d="M 120 264 H 380 M 700 264 H 960 M 260 278 H 520 M 620 278 H 860"/></g>
+    <ellipse cx="540" cy="190" rx="155" ry="44" fill="#f8fafc" stroke="#b8c4d4" stroke-width="5"/>
+    <ellipse cx="540" cy="192" rx="122" ry="31" fill="#e9eef5" stroke="#d2dbe6" stroke-width="3"/>
+    {food}{crumbs}{steam}'''
+    return render_svg(_svg(1080, 300, art))
+
+
+def draw_table_prop(frame, state):
+    if state not in TABLE_STATES:
+        return
+    frame.alpha_composite(_table_prop_layer(state), (0, TABLE_LAYER_TOP))
+
+
 SPLIT_STAGE_TOP, SPLIT_STAGE_BOTTOM = 336, 1362
 SPLIT_PANEL_W = 536
 SPLIT_RIGHT_X = 544
