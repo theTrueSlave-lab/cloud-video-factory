@@ -1,0 +1,149 @@
+{
+  "title": "Why You Literally Cannot Tickle Yourself",
+  "voice": "en-NG-AbeoNeural",
+  "fps": 30,
+  "cast": {
+    "hero": {
+      "voice": "en-NG-AbeoNeural",
+      "shirt_color": "#2563EB",
+      "accent_color": "#F59E0B"
+    },
+    "friend": {
+      "voice": "en-US-AndrewNeural",
+      "shirt_color": "#DC2626",
+      "accent_color": "#38BDF8"
+    }
+  },
+  "scenes": [
+    {
+      "id": "beat_1",
+      "section_title": "The Weird Question",
+      "bg_theme": "studio_dark",
+      "camera": "zoom_in",
+      "speaker": "hero",
+      "character_emotion": "shocked",
+      "pose": "pointing_up",
+      "visual_type": "card",
+      "prop_label": "BRAIN MYSTERY #1",
+      "prop_text": "Same hand. Same ribs. Zero laugh.",
+      "narration": "Have you ever wondered why someone else can make you laugh in one second, but you literally cannot tickle yourself?"
+    },
+    {
+      "id": "beat_2",
+      "section_title": "Test It Right Now",
+      "bg_theme": "outdoor_sky",
+      "camera": "pan_left",
+      "speaker": "friend",
+      "character_emotion": "neutral",
+      "pose": "shrug",
+      "visual_type": "warning_alert",
+      "prop_label": "LIVE EXPERIMENT",
+      "prop_text": "Try tickling your own ribs right now.",
+      "narration": "Wait, I am literally trying it on my own ribs right now—and nothing is happening at all!"
+    },
+    {
+      "id": "beat_3",
+      "section_title": "The Brain's Spoiler",
+      "bg_theme": "studio_dark",
+      "camera": "zoom_in",
+      "speaker": "hero",
+      "character_emotion": "serious",
+      "pose": "pointing_up",
+      "visual_type": "shield_check",
+      "prop_label": "MEET THE CEREBELLUM",
+      "prop_text": "Predicts your every move before it happens.",
+      "narration": "That is because a part at the back of your brain called the cerebellum spoils the surprise before your hand even moves."
+    },
+    {
+      "id": "beat_4",
+      "section_title": "Advance Warning",
+      "bg_theme": "studio_dark",
+      "camera": "pan_right",
+      "speaker": "hero",
+      "character_emotion": "happy",
+      "pose": "crossed",
+      "visual_type": "checklist",
+      "prop_label": "INTERNAL ALERT",
+      "prop_text": "Your hand moves | Brain predicts touch | Signal muted",
+      "narration": "Every time you move a muscle, your brain sends a secret copy of the order to cancel out the tickle feeling."
+    },
+    {
+      "id": "beat_5",
+      "section_title": "Why Others Work",
+      "bg_theme": "outdoor_sky",
+      "camera": "zoom_in",
+      "speaker": "friend",
+      "character_emotion": "shocked",
+      "pose": "shrug",
+      "visual_type": "warning_alert",
+      "prop_label": "UNPREDICTABLE TOUCH",
+      "prop_text": "No warning signal = instant panic laugh.",
+      "narration": "So when someone else touches me, my brain has zero warning and hits the panic button?"
+    },
+    {
+      "id": "beat_6",
+      "section_title": "Survival Instinct",
+      "bg_theme": "studio_dark",
+      "camera": "pan_left",
+      "speaker": "hero",
+      "character_emotion": "serious",
+      "pose": "pointing_up",
+      "visual_type": "card",
+      "prop_label": "ANCIENT ALARM SYSTEM",
+      "prop_text": "Protects you from bugs, spiders, and surprises.",
+      "narration": "Exactly. Scientists believe tickling is actually an ancient alarm system designed to detect bugs crawling on your skin."
+    },
+    {
+      "id": "beat_7",
+      "section_title": "Ignore Yourself",
+      "bg_theme": "studio_dark",
+      "camera": "pan_right",
+      "speaker": "hero",
+      "character_emotion": "neutral",
+      "pose": "crossed",
+      "visual_type": "shield_check",
+      "prop_label": "SMART FILTER",
+      "prop_text": "Blocks fake alarms so you can walk & scratch.",
+      "narration": "If your brain did not mute your own touch, you would laugh uncontrollably every time you put on a shirt."
+    },
+    {
+      "id": "beat_8",
+      "section_title": "The Robot Loophole",
+      "bg_theme": "studio_dark",
+      "camera": "zoom_in",
+      "speaker": "friend",
+      "character_emotion": "shocked",
+      "pose": "holding_phone",
+      "visual_type": "warning_alert",
+      "prop_label": "0.2-SECOND DELAY HACK",
+      "prop_text": "A tiny robot delay tricks your own brain.",
+      "narration": "Hold on—is there ANY way to actually trick your own brain into tickling itself?"
+    },
+    {
+      "id": "beat_9",
+      "section_title": "Delayed Touch Works",
+      "bg_theme": "outdoor_sky",
+      "camera": "zoom_out",
+      "speaker": "hero",
+      "character_emotion": "happy",
+      "pose": "pointing_up",
+      "visual_type": "card",
+      "prop_label": "PROVEN IN LABS",
+      "prop_text": "200ms delay = your brain thinks it's a stranger.",
+      "narration": "Yes! Researchers used a robot that delayed a person's own touch by just one-fifth of a second—and it actually tickled."
+    },
+    {
+      "id": "beat_10",
+      "section_title": "The Roof of Your Mouth",
+      "bg_theme": "studio_dark",
+      "camera": "static",
+      "speaker": "hero",
+      "character_emotion": "happy",
+      "pose": "shrug",
+      "visual_type": "card",
+      "prop_label": "TRY THIS RIGHT NOW",
+      "prop_text": "Lightly run your tongue across the roof of your mouth.",
+      "narration": "Oh, and there is one exception—try lightly running your tongue on the roof of your mouth right now."
+    }
+  ]
+}
