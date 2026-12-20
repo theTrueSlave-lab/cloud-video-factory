@@ -15,6 +15,8 @@ BG_THEMES = ("studio_dark", "classroom", "cyber_grid", "outdoor_sky", "bedroom_n
 CAMERAS = ("zoom_in", "zoom_out", "pan_left", "pan_right", "static")
 EMOTIONS = ("neutral", "happy", "shocked", "serious")
 MOUTH_SHAPES = ("closed", "small", "open", "wide")
+ACTIONS = ("walk_in_left", "walk_in_right", "jump_shock", "head_nod",
+           "wave", "lean_in", "shake_no")
 
 CHAR_VIEW_W, CHAR_VIEW_H = 560, 760
 FULL_CHAR_VIEW_H, FULL_GROUND_Y = 1060, 1030
@@ -179,6 +181,103 @@ def idle_motion(t):
     }
 
 
+def _clamp01(p):
+    return min(1.0, max(0.0, float(p)))
+
+
+def ease_out_cubic(p):
+    """Fast start with a soft settle."""
+    p = _clamp01(p)
+    return 1.0 - (1.0 - p) ** 3
+
+
+def ease_in_out_sine(p):
+    """Symmetric ease in and out."""
+    p = _clamp01(p)
+    return 0.5 - 0.5 * math.cos(math.pi * p)
+
+
+def spring_bounce(p):
+    """Damped spring easing, clamped to [0.0, 1.0]."""
+    p = _clamp01(p)
+    if p <= 0.0:
+        return 0.0
+    if p >= 1.0:
+        return 1.0
+    value = 1.0 - math.exp(-5.5 * p) * math.cos(2.0 * math.pi * 1.6 * p)
+    return _clamp01(value)
+
+
+def _action_state(action, t=0.0, progress=0.0):
+    """Resolve an optional action into per-frame skeletal offsets."""
+    p = _clamp01(progress)
+    state = {
+        "dx": 0.0, "body_dy": 0.0, "body_rot": 0.0, "body_scale": 1.0,
+        "leg_left": 0.0, "leg_right": 0.0, "arm_left": 0.0, "arm_right": 0.0,
+        "head_dx": 0.0, "head_dy": 0.0, "head_pitch": 0.0,
+        "scale_x": 1.0, "scale_y": 1.0, "wave": None, "wave_angle": 0.0,
+    }
+    if action in ("walk_in_left", "walk_in_right"):
+        q = min(1.0, p / 0.35)
+        eased = ease_out_cubic(q)
+        direction = -1.0 if action == "walk_in_left" else 1.0
+        state["dx"] = direction * 180.0 * (1.0 - eased)
+        phase = q * math.tau * 2.5 * (1.0 if action == "walk_in_left" else -1.0)
+        swing = math.sin(phase)
+        leg = 10.0 * swing
+        state["leg_left"] = leg
+        state["leg_right"] = -leg
+        state["arm_left"] = -0.8 * leg
+        state["arm_right"] = 0.8 * leg
+        # Lower the body just enough to keep the swinging feet on the ground.
+        state["body_dy"] = 298.0 * (1.0 - math.cos(math.radians(abs(leg))))
+    elif action == "jump_shock":
+        if p < 0.12:
+            a = ease_in_out_sine(p / 0.12)
+            state["scale_x"] = 1.0 + 0.05 * a
+            state["scale_y"] = 1.0 - 0.08 * a
+            state["body_dy"] = 2.0 * a
+        elif p < 0.32:
+            a = ease_out_cubic((p - 0.12) / 0.20)
+            state["body_dy"] = -62.0 * a
+            state["scale_x"] = 1.0 - 0.015 * a
+            state["scale_y"] = 1.0 + 0.02 * a
+        elif p < 0.55:
+            a = (p - 0.32) / 0.23
+            settle = spring_bounce(a)
+            bounce = abs(math.cos(3.0 * math.pi * a)) * (1.0 - a) * math.exp(-2.0 * a)
+            state["body_dy"] = -62.0 * bounce
+            state["scale_x"] = 1.0 - 0.015 * (1.0 - settle)
+            state["scale_y"] = 1.0 + 0.02 * (1.0 - settle)
+    elif action == "head_nod":
+        env = math.sin(math.pi * _clamp01((p - 0.02) / 0.96))
+        nod = math.sin(t * math.tau * 1.7)
+        state["head_dy"] = 5.0 * nod * env
+        state["head_pitch"] = 2.8 * math.sin(t * math.tau * 1.7 - 0.55) * env
+    elif action == "wave":
+        raise_in = ease_out_cubic(min(1.0, p / 0.10))
+        lower = ease_in_out_sine(min(1.0, max(0.0, (p - 0.90) / 0.10)))
+        state["wave"] = raise_in * (1.0 - lower)
+        state["wave_angle"] = 14.0 * math.sin(t * math.tau * 2.1) * state["wave"]
+    elif action == "lean_in":
+        env = ease_out_cubic(min(1.0, p / 0.22))
+        state["body_rot"] = -3.2 * env
+        state["body_scale"] = 1.0 + 0.04 * env
+        state["body_dy"] = -4.0 * env
+    elif action == "shake_no":
+        env = min(1.0, p / 0.05) * math.exp(-3.0 * p)
+        state["head_dx"] = 13.0 * math.sin(t * math.tau * 3.4) * env
+        state["head_pitch"] = 1.5 * math.sin(t * math.tau * 3.4 + 0.8) * env
+    return state
+
+
+def action_offset(action, progress=0.0, t=0.0):
+    """Horizontal scene offset (in output pixels) for an action."""
+    if action not in ACTIONS:
+        return 0.0
+    return _action_state(action, t, progress)["dx"]
+
+
 def blink_at(t):
     """A ~120 ms blink every 3.2 seconds."""
     return (t % BLINK_INTERVAL) < BLINK_DURATION
@@ -263,7 +362,24 @@ def _hand(x, y, angle=0, gesture="rest", skin_shade=SKIN_SHADE):
              '<ellipse rx="24" ry="25"/><path d="M -13 2 Q -8 -10 2 -8" fill="none"/></g>')
 
 
-def _arms(pose, shirt_edge=SHIRT_EDGE, skin_shade=SKIN_SHADE):
+def _wave_arm(raise_amount, wave_angle, shirt_edge=SHIRT_EDGE, skin_shade=SKIN_SHADE):
+    """Raised right arm with a forearm that pivots around the elbow."""
+    r = _clamp01(raise_amount)
+    arm = partial(_arm, shirt_edge=shirt_edge)
+    hand = partial(_hand, skin_shade=skin_shade)
+    ex, ey = 422.0 + 36.0 * r, 620.0 - 192.0 * r
+    wx, wy = 422.0 + 56.0 * r, 709.0 - 397.0 * r
+    ucx, ucy = 427.0 + 25.0 * r, 569.0 - 99.0 * r
+    fcx, fcy = 427.0 + 63.0 * r, 660.0 - 290.0 * r
+    upper = arm(f"M 389 514 Q {ucx:.1f} {ucy:.1f} {ex:.1f} {ey:.1f}")
+    forearm = (arm(f"M {ex:.1f} {ey:.1f} Q {fcx:.1f} {fcy:.1f} {wx:.1f} {wy:.1f}")
+               + hand(wx, wy, -15.0 + 10.0 * r, "palm"))
+    return (upper + f'<g transform="rotate({wave_angle:.2f} {ex:.1f} {ey:.1f})">'
+            + forearm + "</g>")
+
+
+def _arms(pose, shirt_edge=SHIRT_EDGE, skin_shade=SKIN_SHADE,
+          left_swing=0.0, right_swing=0.0, wave_raise=None, wave_angle=0.0):
     arm = partial(_arm, shirt_edge=shirt_edge)
     hand = partial(_hand, skin_shade=skin_shade)
     left = arm("M 171 514 Q 133 569 138 681") + hand(138, 709, 15)
@@ -294,6 +410,12 @@ def _arms(pose, shirt_edge=SHIRT_EDGE, skin_shade=SKIN_SHADE):
     elif pose == "crossed":
         left = arm("M 171 514 Q 137 617 186 621 Q 257 622 351 559") + hand(357, 550, 46)
         right = arm("M 389 514 Q 431 618 372 635 Q 298 647 209 593") + hand(200, 589, -54)
+    if wave_raise is not None:
+        right = _wave_arm(wave_raise, wave_angle, shirt_edge, skin_shade)
+    if left_swing:
+        left = f'<g transform="rotate({left_swing:.2f} 171 514)">{left}</g>'
+    if right_swing:
+        right = f'<g transform="rotate({right_swing:.2f} 389 514)">{right}</g>'
     return left + right
 
 
@@ -306,24 +428,33 @@ def _shoe(x, side):
     </g>'''
 
 
-def _lower_body(pose, pants_edge, shorts, skin_shade):
+def _lower_body(pose, pants_edge, shorts, skin_shade, leg_angles=(0.0, 0.0),
+                include_shadow=True):
     left, right, knee_y = {
         "pointing_up": (206, 341, 845), "holding_phone": (226, 350, 855),
         "shrug": (201, 359, 850), "crossed": (226, 334, 866),
     }.get(pose, (216, 344, 853))
-    parts = [f'<ellipse cx="280" cy="{FULL_GROUND_Y}" rx="172" ry="19" fill="#000000" opacity="0.28"/>']
-    for side, hip, knee, ankle in ((-1, 217, left, 209), (1, 343, right, 351)):
+    parts = []
+    if include_shadow:
+        parts.append(f'<ellipse cx="280" cy="{FULL_GROUND_Y}" rx="172" ry="19" fill="#000000" opacity="0.28"/>')
+    for (side, hip, knee, ankle), angle in zip(((-1, 217, left, 209), (1, 343, right, 351)),
+                                               leg_angles):
+        leg = []
         if shorts:
-            parts.append(f'<path d="M {knee - 29} {knee_y - 15} L {ankle - 24} 995 H {ankle + 24} '
-                         f'L {knee + 29} {knee_y - 15} Z" fill="url(#skin)" stroke="{skin_shade}" stroke-width="4"/>')
+            leg.append(f'<path d="M {knee - 29} {knee_y - 15} L {ankle - 24} 995 H {ankle + 24} '
+                       f'L {knee + 29} {knee_y - 15} Z" fill="url(#skin)" stroke="{skin_shade}" stroke-width="4"/>')
             hem = f'Q {knee} {knee_y + 23} {knee + 41} {knee_y}'
         else:
             hem = f'L {ankle - 32} 990 Q {ankle} 1006 {ankle + 32} 990 L {knee + 41} {knee_y}'
-        parts.append(f'<path d="M {hip - 51} 732 L {knee - 41} {knee_y} {hem} L {hip + 51} 732 Z" '
-                     f'fill="url(#pants)" stroke="{pants_edge}" stroke-width="5" stroke-linejoin="round"/>')
-        parts.append(f'<path d="M {knee - 22} {knee_y - 14} q 14 12 36 6" '
-                     f'fill="none" stroke="{pants_edge}" opacity="0.75" stroke-width="4" stroke-linecap="round"/>')
-        parts.append(_shoe(ankle, side))
+        leg.append(f'<path d="M {hip - 51} 732 L {knee - 41} {knee_y} {hem} L {hip + 51} 732 Z" '
+                   f'fill="url(#pants)" stroke="{pants_edge}" stroke-width="5" stroke-linejoin="round"/>')
+        leg.append(f'<path d="M {knee - 22} {knee_y - 14} q 14 12 36 6" '
+                   f'fill="none" stroke="{pants_edge}" opacity="0.75" stroke-width="4" stroke-linecap="round"/>')
+        leg.append(_shoe(ankle, side))
+        if angle:
+            parts.append(f'<g transform="rotate({angle:.2f} {hip} 732)">{"".join(leg)}</g>')
+        else:
+            parts.extend(leg)
     parts.append('<path d="M 158 688 H 402 L 392 752 Q 376 776 328 772 L 280 760 L 232 772 '
                  'Q 184 776 168 752 Z" fill="url(#pants)"/>')
     return "".join(parts)
@@ -362,12 +493,16 @@ def _accessory(style, shirt_edge):
     return ""
 
 
-def _character_svg(emotion, mouth, blink, t, pose, body_mode, style):
+def _character_svg(emotion, mouth, blink, t, pose, body_mode, style,
+                   action=None, action_t=0.0, action_progress=0.0):
     shirt, pants, skin, hair_style, accessory, shorts = style
     shirt_dark = SHIRT_DARK if shirt == SHIRT else _shade(shirt, 0.65)
     shirt_edge = SHIRT_EDGE if shirt == SHIRT else _shade(shirt, 0.46)
     skin_shade = SKIN_SHADE if skin == SKIN else _shade(skin, 0.84)
+    state = _action_state(action, action_t, action_progress)
+    grounded = action in ("walk_in_left", "walk_in_right", "jump_shock")
     height, hem, pants_gradient = CHAR_VIEW_H, 742, ""
+    shadow = ""
     lower_body = '<ellipse cx="280" cy="726" rx="190" ry="26" fill="#000000" opacity="0.28"/>'
     if body_mode == "full":
         height, hem = FULL_CHAR_VIEW_H, 710
@@ -375,7 +510,13 @@ def _character_svg(emotion, mouth, blink, t, pose, body_mode, style):
         pants_gradient = (f'<linearGradient id="pants" x2="0" y2="1">'
                           f'<stop offset="0%" stop-color="{pants}"/>'
                           f'<stop offset="100%" stop-color="{_shade(pants, 0.77)}"/></linearGradient>')
-        lower_body = _lower_body(pose, pants_edge, shorts, skin_shade)
+        lower_body = _lower_body(pose, pants_edge, shorts, skin_shade,
+                                 (state["leg_left"], state["leg_right"]),
+                                 include_shadow=not grounded)
+        if grounded:
+            shadow = f'<ellipse cx="280" cy="{FULL_GROUND_Y}" rx="172" ry="19" fill="#000000" opacity="0.28"/>'
+    elif grounded:
+        shadow, lower_body = lower_body, ""
     motion = idle_motion(t)
     bob, tilt = motion["bob_y"], motion["tilt"]
     eyes = "shocked" if body_mode == "reclining" and emotion == "serious" else emotion
@@ -383,18 +524,17 @@ def _character_svg(emotion, mouth, blink, t, pose, body_mode, style):
     if emotion == "happy":
         cheeks = (f'<ellipse cx="192" cy="304" rx="26" ry="15" fill="{BLUSH}" opacity="0.55"/>'
                   f'<ellipse cx="368" cy="304" rx="26" ry="15" fill="{BLUSH}" opacity="0.55"/>')
-    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{CHAR_VIEW_W}" height="{height}" viewBox="0 0 {CHAR_VIEW_W} {height}">
-  <defs>
-    <linearGradient id="shirt" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="{shirt}"/><stop offset="100%" stop-color="{shirt_dark}"/></linearGradient>
-    <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="{skin}"/><stop offset="100%" stop-color="{skin_shade}"/></linearGradient>
-    {pants_gradient}
-  </defs>
-  {lower_body}
-  <path d="M 148 {hem} L 148 566 Q 148 440 280 428 Q 412 440 412 566 L 412 {hem} Z" fill="url(#shirt)"/>
-  <path d="M 220 432 L 280 500 L 340 432 Q 310 424 280 424 Q 250 424 220 432 Z" fill="#e0f7fa" opacity="0.9"/>
-  {_arms(pose, shirt_edge, skin_shade)}
-  <rect x="252" y="352" width="56" height="86" rx="22" fill="{skin_shade}"/>
-  <g transform="translate(0 {bob:.2f}) rotate({tilt:.2f} 280 250)">
+    torso = (f'<path d="M 148 {hem} L 148 566 Q 148 440 280 428 Q 412 440 412 566 L 412 {hem} Z" fill="url(#shirt)"/>\n'
+             f'  <path d="M 220 432 L 280 500 L 340 432 Q 310 424 280 424 Q 250 424 220 432 Z" fill="#e0f7fa" opacity="0.9"/>')
+    arms = _arms(pose, shirt_edge, skin_shade, state["arm_left"], state["arm_right"],
+                 state["wave"], state["wave_angle"])
+    neck = f'<rect x="252" y="352" width="56" height="86" rx="22" fill="{skin_shade}"/>'
+    if action in ("head_nod", "shake_no"):
+        head_transform = (f'translate({state["head_dx"]:.2f} {bob + state["head_dy"]:.2f}) '
+                          f'rotate({tilt + state["head_pitch"]:.2f} 280 250)')
+    else:
+        head_transform = f'translate(0 {bob:.2f}) rotate({tilt:.2f} 280 250)'
+    head = f'''<g transform="{head_transform}">
     <ellipse cx="152" cy="262" rx="24" ry="32" fill="url(#skin)"/>
     <ellipse cx="408" cy="262" rx="24" ry="32" fill="url(#skin)"/>
     <ellipse cx="280" cy="250" rx="126" ry="136" fill="url(#skin)"/>
@@ -407,22 +547,68 @@ def _character_svg(emotion, mouth, blink, t, pose, body_mode, style):
     {_mouth(mouth, emotion)}
     {cheeks}
     {_accessory(accessory, shirt_edge)}
-  </g>
+  </g>'''
+    if action is None:
+        return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{CHAR_VIEW_W}" height="{height}" viewBox="0 0 {CHAR_VIEW_W} {height}">
+  <defs>
+    <linearGradient id="shirt" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="{shirt}"/><stop offset="100%" stop-color="{shirt_dark}"/></linearGradient>
+    <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="{skin}"/><stop offset="100%" stop-color="{skin_shade}"/></linearGradient>
+    {pants_gradient}
+  </defs>
+  {lower_body}
+  {torso}
+  {arms}
+  {neck}
+  {head}
+</svg>'''
+    if action in ("walk_in_left", "walk_in_right"):
+        body = (f'<g transform="translate(0 {state["body_dy"]:.2f})">'
+                f'{lower_body}{torso}{arms}{neck}{head}</g>')
+        content = f'{shadow}\n  {body}'
+    elif action == "jump_shock":
+        ground = FULL_GROUND_Y if body_mode == "full" else 726
+        body = (f'<g transform="translate(0 {state["body_dy"]:.2f}) '
+                f'translate(0 {ground}) scale({state["scale_x"]:.3f} {state["scale_y"]:.3f}) '
+                f'translate(0 -{ground})">{lower_body}{torso}{arms}{neck}{head}</g>')
+        content = f'{shadow}\n  {body}'
+    elif action == "lean_in":
+        body = (f'<g transform="translate(0 {state["body_dy"]:.2f}) translate(280 760) '
+                f'rotate({state["body_rot"]:.2f}) scale({state["body_scale"]:.3f}) translate(-280 -760)">'
+                f'{torso}{arms}{neck}{head}</g>')
+        content = f'{lower_body}\n  {body}'
+    else:
+        content = f'{lower_body}\n  {torso}{arms}{neck}{head}'
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{CHAR_VIEW_W}" height="{height}" viewBox="0 0 {CHAR_VIEW_W} {height}">
+  <defs>
+    <linearGradient id="shirt" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="{shirt}"/><stop offset="100%" stop-color="{shirt_dark}"/></linearGradient>
+    <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="{skin}"/><stop offset="100%" stop-color="{skin_shade}"/></linearGradient>
+    {pants_gradient}
+  </defs>
+  {content}
 </svg>'''
 
 
 def character_svg(emotion="neutral", mouth="closed", blink=False, t=0.0, pose="neutral",
-                  body_mode="half", appearance=None):
-    return _character_svg(emotion, mouth, blink, t, pose, body_mode, _character_style(appearance))
+                  body_mode="half", appearance=None, action=None, action_t=0.0,
+                  action_progress=0.0):
+    return _character_svg(emotion, mouth, blink, t, pose, body_mode, _character_style(appearance),
+                          action, action_t, action_progress)
 
 
 _CHAR_CACHE = {}
 
 
 def render_character(emotion="neutral", mouth="closed", blink=False, t=0.0, render_width=600, pose="neutral",
-                     body_mode="half", appearance=None):
+                     body_mode="half", appearance=None, action=None, action_t=0.0,
+                     action_progress=0.0):
     """Return a cached RGBA pose; apply idle motion when compositing."""
     style = _character_style(appearance)
+    if action in ACTIONS and body_mode != "reclining":
+        view_height = FULL_CHAR_VIEW_H if body_mode == "full" else CHAR_VIEW_H
+        height = round(render_width * view_height / CHAR_VIEW_W)
+        svg = _character_svg(emotion, mouth, bool(blink), 0.0, pose, body_mode, style,
+                             action, action_t, action_progress)
+        return render_svg(svg, render_width, height)
     key = (emotion, mouth, bool(blink), pose, int(render_width), body_mode, style)
     if key not in _CHAR_CACHE:
         view_height = FULL_CHAR_VIEW_H if body_mode == "full" else CHAR_VIEW_H

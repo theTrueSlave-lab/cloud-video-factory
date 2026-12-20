@@ -308,6 +308,7 @@ class SceneAssets:
             self.camera = "static"
         self.position = scene.get("character_position", "center")
         self.pose = scene.get("pose", "neutral")
+        self.action = scene.get("action")
         self.prop_label = scene.get("prop_label")
         self.prop_text = scene.get("prop_text", "")
         self.visual_type = scene.get("visual_type", "card")
@@ -356,9 +357,10 @@ class SceneAssets:
         if index >= 0:
             entry = self.words[index]
             mouth = rig.mouth_shape_at(t, entry["word"], entry["start"], entry["end"])
+        duration = self.timeline["duration"] or 1.0
+        progress = min(1.0, max(0.0, (t - self.timeline["start"]) / duration))
+        scene_t = max(0.0, t - self.timeline["start"])
         if self.split_call:
-            duration = self.timeline["duration"] or 1.0
-            progress = min(1.0, max(0.0, (t - self.timeline["start"]) / duration))
             rig.draw_split_call_scene(frame, self.split_cast, self.speaker, self.emotion,
                                       self.listener_emotion, mouth, t, progress,
                                       left_scene=self.left_scene, right_scene=self.right_scene,
@@ -373,14 +375,17 @@ class SceneAssets:
         for slot, (name, appearance, center) in enumerate(self.actors):
             speaking = name == self.speaker
             phase = t + slot * 0.7
+            action = self.action if speaking else None
             char = rig.render_character(self.emotion if speaking else self.listener_emotion,
                                         mouth if speaking else "closed", rig.blink_at(phase),
                                         render_width=self.char_render_width, pose=self.pose if speaking else self.listener_pose,
-                                        body_mode=self.body_mode, appearance=appearance)
+                                        body_mode=self.body_mode, appearance=appearance,
+                                        action=action, action_t=scene_t, action_progress=progress)
             if char.width != self.char_width:
                 char = char.resize((self.char_width, self.char_height), Image.BILINEAR)
             bob = 0 if self.body_mode == "full" else round(rig.idle_motion(phase)["bob_y"])
-            frame.alpha_composite(char, (int(center - char.width / 2), self.char_top + bob))
+            offset_x = rig.action_offset(action, progress, scene_t) if action else 0.0
+            frame.alpha_composite(char, (int(center - char.width / 2 + offset_x), self.char_top + bob))
 
     def _draw_header(self, frame):
         frame.alpha_composite(self.header_badge, ((WIDTH - self.header_badge.width) // 2, 96))
