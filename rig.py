@@ -775,6 +775,21 @@ SPLIT_SCAMMER_W, SPLIT_SCAMMER_X, SPLIT_SCAMMER_TOP = 392, 862, 510
 SPLIT_LAPTOP_X, SPLIT_LAPTOP_Y = 630, 862
 
 
+def _composite_in_panel(frame, layer, x, y, clip_box):
+    """Alpha-composite a character layer clipped to its split-call panel."""
+    left, top, right, bottom = clip_box
+    src_left = max(0, left - x)
+    src_top = max(0, top - y)
+    src_right = min(layer.width, right - x)
+    src_bottom = min(layer.height, bottom - y)
+    if src_right <= src_left or src_bottom <= src_top:
+        return
+    if src_left or src_top or src_right < layer.width or src_bottom < layer.height:
+        layer = layer.crop((src_left, src_top, src_right, src_bottom))
+        x, y = x + src_left, y + src_top
+    frame.alpha_composite(layer, (x, y))
+
+
 def _split_left_home():
     w, h = SPLIT_PANEL_W, SPLIT_STAGE_BOTTOM - SPLIT_STAGE_TOP
     stripes = "".join(f'<path d="M {x} 0 V 800"/>' for x in range(26, w, 48))
@@ -1112,13 +1127,16 @@ def _split_call_layers():
             _split_laptop(), _split_divider(), _split_on_call_badge())
 
 
-def _draw_bedroom_peek(frame, appearance, t, emotion, mouth):
+def _draw_bedroom_peek(frame, appearance, t, emotion, mouth, action=None, progress=0.0):
     """Draw the caller's friend peeking through the bedroom window glass."""
     face = render_character(emotion, mouth, blink_at(t + 0.4), render_width=200,
-                            body_mode="half", appearance=appearance)
+                            body_mode="half", appearance=appearance,
+                            action=action, action_t=t, action_progress=progress)
     face = face.crop((30, 10, 170, 220))
-    x, y = 350, SPLIT_STAGE_TOP + 70
-    frame.alpha_composite(face, (x, y))
+    x = 350 + (int(action_offset(action, progress, t)) if action else 0)
+    y = SPLIT_STAGE_TOP + 70
+    _composite_in_panel(frame, face, x, y,
+                        (0, SPLIT_STAGE_TOP, SPLIT_PANEL_W, SPLIT_STAGE_BOTTOM))
     glass = Image.new("RGBA", (166, 210), (125, 211, 252, 34))
     frame.alpha_composite(glass, (340, y))
     draw = ImageDraw.Draw(frame, "RGBA")
@@ -1129,8 +1147,9 @@ def _draw_bedroom_peek(frame, appearance, t, emotion, mouth):
 
 
 def draw_split_call_scene(frame, cast, speaker, emotion, listener_emotion, mouth, t, progress=0.0,
-                          left_scene="living_room", right_scene="scammer_desk", window_peek=False):
-    """Stage a two-location phone call with optional per-panel scene staging."""
+                          left_scene="living_room", right_scene="scammer_desk", window_peek=False,
+                          action=None):
+    """Stage a two-location phone call with optional per-panel scene staging and actions."""
     cast = cast or {}
     if len(cast) < 2:
         return
@@ -1145,6 +1164,11 @@ def draw_split_call_scene(frame, cast, speaker, emotion, listener_emotion, mouth
         right_scene = "scammer_desk"
     hero_speaks = speaker == hero_name
     scammer_speaks = speaker == scammer_name
+    hero_action = action if hero_speaks else None
+    scammer_action = action if scammer_speaks else None
+    left_clip = (0, SPLIT_STAGE_TOP, SPLIT_PANEL_W, SPLIT_STAGE_BOTTOM)
+    right_clip = (SPLIT_RIGHT_X, SPLIT_STAGE_TOP,
+                  SPLIT_RIGHT_X + SPLIT_PANEL_W, SPLIT_STAGE_BOTTOM)
     left, right_wall, desk, laptop, divider, badge = _split_call_layers()
 
     if left_scene == "bedroom_bed":
@@ -1152,13 +1176,17 @@ def draw_split_call_scene(frame, cast, speaker, emotion, listener_emotion, mouth
         if window_peek:
             peek_emotion = emotion if scammer_speaks else "happy"
             _draw_bedroom_peek(frame, cast[scammer_name], t, peek_emotion,
-                               mouth if scammer_speaks else "closed")
+                               mouth if scammer_speaks else "closed",
+                               action=scammer_action, progress=progress)
         hero = render_character(emotion if hero_speaks else listener_emotion,
                                 mouth if hero_speaks else "closed", blink_at(t),
                                 render_width=380, pose="holding_phone",
-                                body_mode="reclining", appearance=cast[hero_name])
+                                body_mode="reclining", appearance=cast[hero_name],
+                                action=hero_action, action_t=t, action_progress=progress)
         hero_bob = round(idle_motion(t)["bob_y"] * 0.35)
-        frame.alpha_composite(hero, (18, SPLIT_STAGE_TOP + 390 + hero_bob))
+        hero_dx = action_offset(hero_action, progress, t) if hero_action else 0.0
+        _composite_in_panel(frame, hero, 18 + int(hero_dx),
+                            SPLIT_STAGE_TOP + 390 + hero_bob, left_clip)
         frame.alpha_composite(_split_bedroom_blanket(), (0, SPLIT_STAGE_TOP))
     else:
         frame.alpha_composite(left, (0, SPLIT_STAGE_TOP))
@@ -1166,10 +1194,13 @@ def draw_split_call_scene(frame, cast, speaker, emotion, listener_emotion, mouth
         hero = render_character(emotion if hero_speaks else listener_emotion,
                                 mouth if hero_speaks else "closed", blink_at(hero_phase),
                                 render_width=SPLIT_HERO_W, pose="holding_phone",
-                                body_mode="full", appearance=cast[hero_name])
+                                body_mode="full", appearance=cast[hero_name],
+                                action=hero_action, action_t=t, action_progress=progress)
         hero_ground = round(hero.height * FULL_GROUND_Y / FULL_CHAR_VIEW_H)
         hero_top = SPLIT_HERO_FEET_Y - hero_ground + round(idle_motion(hero_phase)["bob_y"] * 0.7)
-        frame.alpha_composite(hero, (SPLIT_HERO_X - hero.width // 2, hero_top))
+        hero_dx = action_offset(hero_action, progress, t) if hero_action else 0.0
+        _composite_in_panel(frame, hero, int(SPLIT_HERO_X - hero.width // 2 + hero_dx),
+                            hero_top, left_clip)
 
     if right_scene == "street_outside":
         frame.alpha_composite(_split_street_back(), (SPLIT_RIGHT_X, SPLIT_STAGE_TOP))
@@ -1178,7 +1209,8 @@ def draw_split_call_scene(frame, cast, speaker, emotion, listener_emotion, mouth
         friend = render_character(friend_emotion, mouth if scammer_speaks else "closed",
                                   blink_at(friend_phase), render_width=380,
                                   pose="checking_watch", body_mode="full",
-                                  appearance=cast[scammer_name])
+                                  appearance=cast[scammer_name],
+                                  action=scammer_action, action_t=t, action_progress=progress)
         friend_ground = round(friend.height * FULL_GROUND_Y / FULL_CHAR_VIEW_H)
         if scammer_speaks:
             friend_dy = round(idle_motion(friend_phase)["bob_y"] * 0.5)
@@ -1186,23 +1218,28 @@ def draw_split_call_scene(frame, cast, speaker, emotion, listener_emotion, mouth
             friend_dy = round(2.0 * math.sin(t * 16) * (0.45 + 0.55 * progress))
         else:
             friend_dy = round(idle_motion(friend_phase)["bob_y"] * 0.4)
-        frame.alpha_composite(friend, (SPLIT_SCAMMER_X - friend.width // 2,
-                                       SPLIT_HERO_FEET_Y - friend_ground + friend_dy))
+        friend_dx = action_offset(scammer_action, progress, t) if scammer_action else 0.0
+        _composite_in_panel(frame, friend,
+                            int(SPLIT_SCAMMER_X - friend.width // 2 + friend_dx),
+                            SPLIT_HERO_FEET_Y - friend_ground + friend_dy, right_clip)
     else:
         frame.alpha_composite(right_wall, (SPLIT_RIGHT_X, SPLIT_STAGE_TOP))
         scammer_phase = t + 0.8
         scammer_emotion = emotion if scammer_speaks else listener_emotion
         scammer = render_character(scammer_emotion, mouth if scammer_speaks else "closed",
                                    blink_at(scammer_phase), render_width=SPLIT_SCAMMER_W,
-                                   pose="holding_phone", body_mode="half", appearance=cast[scammer_name])
+                                   pose="holding_phone", body_mode="half", appearance=cast[scammer_name],
+                                   action=scammer_action, action_t=t, action_progress=progress)
         if scammer_speaks:
             scammer_dy = round(idle_motion(scammer_phase)["bob_y"] * 0.5)
         elif listener_emotion in ("serious", "shocked"):
             scammer_dy = round(2.0 * math.sin(t * 16) * (0.45 + 0.55 * progress))
         else:
             scammer_dy = round(idle_motion(scammer_phase)["bob_y"] * 0.4)
-        frame.alpha_composite(scammer, (SPLIT_SCAMMER_X - scammer.width // 2,
-                                        SPLIT_SCAMMER_TOP + scammer_dy))
+        scammer_dx = action_offset(scammer_action, progress, t) if scammer_action else 0.0
+        _composite_in_panel(frame, scammer,
+                            int(SPLIT_SCAMMER_X - scammer.width // 2 + scammer_dx),
+                            SPLIT_SCAMMER_TOP + scammer_dy, right_clip)
         frame.alpha_composite(desk, (SPLIT_RIGHT_X, SPLIT_DESK_Y))
         frame.alpha_composite(laptop, (SPLIT_LAPTOP_X, SPLIT_LAPTOP_Y))
         if not scammer_speaks and listener_emotion in ("serious", "shocked"):

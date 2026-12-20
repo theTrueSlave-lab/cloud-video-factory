@@ -364,7 +364,7 @@ class SceneAssets:
             rig.draw_split_call_scene(frame, self.split_cast, self.speaker, self.emotion,
                                       self.listener_emotion, mouth, t, progress,
                                       left_scene=self.left_scene, right_scene=self.right_scene,
-                                      window_peek=self.window_peek)
+                                      window_peek=self.window_peek, action=self.action)
             return
         if self.thought_cast:
             rig.draw_thought_scene(frame, self.thought_cast, self.speaker, self.emotion, self.listener_emotion,
