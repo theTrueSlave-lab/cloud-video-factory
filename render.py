@@ -309,6 +309,7 @@ class SceneAssets:
         self.position = scene.get("character_position", "center")
         self.pose = scene.get("pose", "neutral")
         self.action = scene.get("action")
+        self.prop = scene.get("prop")
         self.prop_label = scene.get("prop_label")
         self.prop_text = scene.get("prop_text", "")
         self.visual_type = scene.get("visual_type", "card")
@@ -364,7 +365,8 @@ class SceneAssets:
             rig.draw_split_call_scene(frame, self.split_cast, self.speaker, self.emotion,
                                       self.listener_emotion, mouth, t, progress,
                                       left_scene=self.left_scene, right_scene=self.right_scene,
-                                      window_peek=self.window_peek, action=self.action)
+                                      window_peek=self.window_peek, action=self.action,
+                                      prop=self.prop)
             return
         if self.thought_cast:
             rig.draw_thought_scene(frame, self.thought_cast, self.speaker, self.emotion, self.listener_emotion,
@@ -372,15 +374,22 @@ class SceneAssets:
             return
         if self.bg_theme == "bedroom_night":
             rig.draw_bed(frame)
+        if self.prop in rig.FLOOR_PROPS:
+            center = next((actor_center for name, _, actor_center in self.actors
+                           if name == self.speaker), self.actors[0][2])
+            ground_y = rig.character_ground_y(self.char_top, self.char_height, self.body_mode)
+            rig.draw_scene_prop(frame, self.prop, center, ground_y, char_width=self.char_width)
         for slot, (name, appearance, center) in enumerate(self.actors):
             speaking = name == self.speaker
             phase = t + slot * 0.7
             action = self.action if speaking else None
+            prop = self.prop if speaking else None
             char = rig.render_character(self.emotion if speaking else self.listener_emotion,
                                         mouth if speaking else "closed", rig.blink_at(phase),
                                         render_width=self.char_render_width, pose=self.pose if speaking else self.listener_pose,
                                         body_mode=self.body_mode, appearance=appearance,
-                                        action=action, action_t=scene_t, action_progress=progress)
+                                        action=action, action_t=scene_t, action_progress=progress,
+                                        prop=prop)
             if char.width != self.char_width:
                 char = char.resize((self.char_width, self.char_height), Image.BILINEAR)
             bob = 0 if self.body_mode == "full" else round(rig.idle_motion(phase)["bob_y"])

@@ -16,7 +16,10 @@ CAMERAS = ("zoom_in", "zoom_out", "pan_left", "pan_right", "static")
 EMOTIONS = ("neutral", "happy", "shocked", "serious")
 MOUTH_SHAPES = ("closed", "small", "open", "wide")
 ACTIONS = ("walk_in_left", "walk_in_right", "jump_shock", "head_nod",
-           "wave", "lean_in", "shake_no")
+           "wave", "lean_in", "shake_no", "carry_walk")
+PROPS = ("cardboard_boxes", "wardrobe", "held_box", "water_cup")
+HELD_PROPS = ("held_box", "water_cup")
+FLOOR_PROPS = ("cardboard_boxes", "wardrobe")
 
 CHAR_VIEW_W, CHAR_VIEW_H = 560, 760
 FULL_CHAR_VIEW_H, FULL_GROUND_Y = 1060, 1030
@@ -268,6 +271,21 @@ def _action_state(action, t=0.0, progress=0.0):
         env = min(1.0, p / 0.05) * math.exp(-3.0 * p)
         state["head_dx"] = 13.0 * math.sin(t * math.tau * 3.4) * env
         state["head_pitch"] = 1.5 * math.sin(t * math.tau * 3.4 + 0.8) * env
+    elif action == "carry_walk":
+        q = min(1.0, p / 0.65)
+        eased = ease_in_out_sine(q)
+        state["dx"] = -150.0 * (1.0 - eased)
+        env = min(1.0, q / 0.08) * min(1.0, max(0.0, (1.0 - q) / 0.10))
+        phase = q * math.tau * 2.0
+        swing = math.sin(phase)
+        leg = 8.5 * swing * env
+        state["leg_left"] = leg
+        state["leg_right"] = -leg
+        state["arm_left"] = -0.25 * leg
+        state["arm_right"] = 0.25 * leg
+        ground_keep = 298.0 * (1.0 - math.cos(math.radians(abs(leg))))
+        weighted_bob = 5.0 * (0.5 - 0.5 * math.cos(phase * 2.0)) * env
+        state["body_dy"] = ground_keep + weighted_bob
     return state
 
 
@@ -493,14 +511,63 @@ def _accessory(style, shirt_edge):
     return ""
 
 
+def _character_prop_svg(prop, body_mode, pose, skin_shade):
+    """SVG overlay for props carried by the active character."""
+    if prop not in HELD_PROPS or body_mode == "reclining":
+        return ""
+    if prop == "held_box":
+        return '''<g>
+    <rect x="166" y="526" width="228" height="190" rx="8" fill="#c58a52" stroke="#7c4a22" stroke-width="5"/>
+    <path d="M 166 570 H 394" stroke="#9a6235" stroke-width="4" opacity="0.75"/>
+    <path d="M 166 684 Q 280 704 394 684" fill="none" stroke="#9a6235" stroke-width="4" opacity="0.45"/>
+    <rect x="252" y="526" width="46" height="58" rx="2" fill="#efd7a4" opacity="0.92"/>
+    <path d="M 275 584 V 692" stroke="#efd7a4" stroke-width="26" opacity="0.9"/>
+    <path d="M 262 584 V 692 M 288 584 V 692" stroke="#c9a66b" stroke-width="3" opacity="0.65"/>
+    <rect x="184" y="598" width="48" height="32" rx="4" fill="#f5ead4" stroke="#b08958" stroke-width="3"/>
+    <path d="M 193 610 H 223 M 193 620 H 215" stroke="#b08958" stroke-width="3" stroke-linecap="round" opacity="0.8"/>
+    <path d="M 356 606 v 34 m -12 -11 l 12 -12 l 12 12" fill="none" stroke="#8c572c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity="0.8"/>
+    <path d="M 336 656 q 18 8 36 0" fill="none" stroke="#9a6235" stroke-width="4" stroke-linecap="round" opacity="0.55"/>
+  </g>'''
+    if prop != "water_cup":
+        return ""
+    if pose in ("shrug", "crossed", "checking_watch"):
+        cup_x = 466.0
+        cup_y = 928.0 if body_mode == "full" else 640.0
+        flip = False
+    elif pose in ("pointing_up", "holding_phone"):
+        cup_x, cup_y, flip = 104.0, 635.0, True
+    else:
+        cup_x, cup_y, flip = 456.0, 635.0, False
+    cup_transform = f'translate({cup_x:.1f} {cup_y:.1f})' + (" scale(-1 1)" if flip else "")
+    grip = ""
+    if pose not in ("shrug", "crossed", "checking_watch"):
+        hand_x, hand_y = (138.0, 709.0) if flip else (422.0, 709.0)
+        grip = (f'<ellipse cx="{hand_x:.1f}" cy="{hand_y:.1f}" rx="24" ry="25" '
+                f'fill="url(#skin)" stroke="{skin_shade}" stroke-width="3"/>'
+                f'<path d="M {hand_x - 9:.1f} {hand_y + 2:.1f} Q {hand_x - 4:.1f} {hand_y - 10:.1f} '
+                f'{hand_x + 5:.1f} {hand_y - 8:.1f}" fill="none" stroke="{skin_shade}" '
+                f'stroke-width="3" stroke-linecap="round"/>')
+    return f'''<g>
+    <g transform="{cup_transform}">
+      <path d="M -34 0 L 34 0 L 27 76 Q 26 86 17 86 H -17 Q -26 86 -27 76 Z" fill="#e0f2fe" fill-opacity="0.5" stroke="#38bdf8" stroke-width="4" stroke-linejoin="round"/>
+      <path d="M -29 30 Q -15 23 0 30 T 29 30 L 25 74 Q 24 82 17 82 H -17 Q -24 82 -25 74 Z" fill="#38bdf8" opacity="0.72"/>
+      <path d="M -29 30 Q -15 23 0 30 T 29 30" fill="none" stroke="#e0f2fe" stroke-width="3" stroke-linecap="round"/>
+      <ellipse cx="0" cy="0" rx="34" ry="9" fill="#f0f9ff" fill-opacity="0.75" stroke="#38bdf8" stroke-width="4"/>
+      <path d="M -19 14 L -15 58" stroke="#ffffff" stroke-width="5" stroke-linecap="round" opacity="0.55"/>
+    </g>
+    {grip}
+  </g>'''
+
+
 def _character_svg(emotion, mouth, blink, t, pose, body_mode, style,
-                   action=None, action_t=0.0, action_progress=0.0):
+                   action=None, action_t=0.0, action_progress=0.0, prop=None):
     shirt, pants, skin, hair_style, accessory, shorts = style
     shirt_dark = SHIRT_DARK if shirt == SHIRT else _shade(shirt, 0.65)
     shirt_edge = SHIRT_EDGE if shirt == SHIRT else _shade(shirt, 0.46)
     skin_shade = SKIN_SHADE if skin == SKIN else _shade(skin, 0.84)
     state = _action_state(action, action_t, action_progress)
-    grounded = action in ("walk_in_left", "walk_in_right", "jump_shock")
+    grounded = action in ("walk_in_left", "walk_in_right", "jump_shock", "carry_walk")
+    prop_overlay = _character_prop_svg(prop, body_mode, pose, skin_shade)
     height, hem, pants_gradient = CHAR_VIEW_H, 742, ""
     shadow = ""
     lower_body = '<ellipse cx="280" cy="726" rx="190" ry="26" fill="#000000" opacity="0.28"/>'
@@ -557,27 +624,27 @@ def _character_svg(emotion, mouth, blink, t, pose, body_mode, style,
   </defs>
   {lower_body}
   {torso}
-  {arms}
+  {arms}{prop_overlay}
   {neck}
   {head}
 </svg>'''
-    if action in ("walk_in_left", "walk_in_right"):
+    if action in ("walk_in_left", "walk_in_right", "carry_walk"):
         body = (f'<g transform="translate(0 {state["body_dy"]:.2f})">'
-                f'{lower_body}{torso}{arms}{neck}{head}</g>')
+                f'{lower_body}{torso}{arms}{prop_overlay}{neck}{head}</g>')
         content = f'{shadow}\n  {body}'
     elif action == "jump_shock":
         ground = FULL_GROUND_Y if body_mode == "full" else 726
         body = (f'<g transform="translate(0 {state["body_dy"]:.2f}) '
                 f'translate(0 {ground}) scale({state["scale_x"]:.3f} {state["scale_y"]:.3f}) '
-                f'translate(0 -{ground})">{lower_body}{torso}{arms}{neck}{head}</g>')
+                f'translate(0 -{ground})">{lower_body}{torso}{arms}{prop_overlay}{neck}{head}</g>')
         content = f'{shadow}\n  {body}'
     elif action == "lean_in":
         body = (f'<g transform="translate(0 {state["body_dy"]:.2f}) translate(280 760) '
                 f'rotate({state["body_rot"]:.2f}) scale({state["body_scale"]:.3f}) translate(-280 -760)">'
-                f'{torso}{arms}{neck}{head}</g>')
+                f'{torso}{arms}{prop_overlay}{neck}{head}</g>')
         content = f'{lower_body}\n  {body}'
     else:
-        content = f'{lower_body}\n  {torso}{arms}{neck}{head}'
+        content = f'{lower_body}\n  {torso}{arms}{prop_overlay}{neck}{head}'
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{CHAR_VIEW_W}" height="{height}" viewBox="0 0 {CHAR_VIEW_W} {height}">
   <defs>
     <linearGradient id="shirt" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="{shirt}"/><stop offset="100%" stop-color="{shirt_dark}"/></linearGradient>
@@ -590,9 +657,9 @@ def _character_svg(emotion, mouth, blink, t, pose, body_mode, style,
 
 def character_svg(emotion="neutral", mouth="closed", blink=False, t=0.0, pose="neutral",
                   body_mode="half", appearance=None, action=None, action_t=0.0,
-                  action_progress=0.0):
+                  action_progress=0.0, prop=None):
     return _character_svg(emotion, mouth, blink, t, pose, body_mode, _character_style(appearance),
-                          action, action_t, action_progress)
+                          action, action_t, action_progress, prop=prop)
 
 
 _CHAR_CACHE = {}
@@ -600,20 +667,22 @@ _CHAR_CACHE = {}
 
 def render_character(emotion="neutral", mouth="closed", blink=False, t=0.0, render_width=600, pose="neutral",
                      body_mode="half", appearance=None, action=None, action_t=0.0,
-                     action_progress=0.0):
+                     action_progress=0.0, prop=None):
     """Return a cached RGBA pose; apply idle motion when compositing."""
     style = _character_style(appearance)
+    held_prop = prop if prop in HELD_PROPS and body_mode != "reclining" else None
     if action in ACTIONS and body_mode != "reclining":
         view_height = FULL_CHAR_VIEW_H if body_mode == "full" else CHAR_VIEW_H
         height = round(render_width * view_height / CHAR_VIEW_W)
         svg = _character_svg(emotion, mouth, bool(blink), 0.0, pose, body_mode, style,
-                             action, action_t, action_progress)
+                             action, action_t, action_progress, prop=held_prop)
         return render_svg(svg, render_width, height)
-    key = (emotion, mouth, bool(blink), pose, int(render_width), body_mode, style)
+    key = (emotion, mouth, bool(blink), pose, int(render_width), body_mode, style, held_prop)
     if key not in _CHAR_CACHE:
         view_height = FULL_CHAR_VIEW_H if body_mode == "full" else CHAR_VIEW_H
         height = round(render_width * view_height / CHAR_VIEW_W)
-        svg = _character_svg(emotion, mouth, bool(blink), 0.0, pose, body_mode, style)
+        svg = _character_svg(emotion, mouth, bool(blink), 0.0, pose, body_mode, style,
+                             prop=held_prop)
         _CHAR_CACHE[key] = render_svg(svg, render_width, height)
     return _CHAR_CACHE[key]
 
@@ -763,6 +832,117 @@ def draw_table_prop(frame, state):
     if state not in TABLE_STATES:
         return
     frame.alpha_composite(_table_prop_layer(state), (0, TABLE_LAYER_TOP))
+
+
+PROP_BASE_CHAR_WIDTH = 600.0
+FLOOR_PROP_BASELINES = {"cardboard_boxes": 304, "wardrobe": 476}
+
+
+def character_ground_y(char_top, char_height, body_mode="half"):
+    """Floor contact Y for a composited character in output pixels."""
+    if body_mode == "full":
+        return char_top + round(char_height * FULL_GROUND_Y / FULL_CHAR_VIEW_H)
+    return char_top + round(char_height * 742 / CHAR_VIEW_H)
+
+
+def _cardboard_boxes_art():
+    w, h = 300, 320
+    art = '''<defs>
+      <linearGradient id="box1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#d29a5c"/><stop offset="100%" stop-color="#b97942"/></linearGradient>
+      <linearGradient id="box2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#c68a50"/><stop offset="100%" stop-color="#aa6d3a"/></linearGradient>
+      <linearGradient id="box3" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#d8a267"/><stop offset="100%" stop-color="#be8048"/></linearGradient>
+    </defs>
+    <ellipse cx="150" cy="304" rx="132" ry="16" fill="#000000" opacity="0.22"/>
+    <rect x="20" y="190" width="260" height="114" rx="7" fill="url(#box1)" stroke="#7c4a22" stroke-width="5"/>
+    <path d="M 20 212 H 280" stroke="#8f5a2f" stroke-width="4" opacity="0.7"/>
+    <rect x="129" y="190" width="42" height="62" rx="2" fill="#efd9ad" opacity="0.92"/>
+    <path d="M 150 252 V 300" stroke="#efd9ad" stroke-width="26" opacity="0.35"/>
+    <rect x="38" y="250" width="54" height="34" rx="4" fill="#f5ead4" stroke="#b08958" stroke-width="3" opacity="0.9"/>
+    <path d="M 47 262 H 80 M 47 271 H 72" stroke="#b08958" stroke-width="3" stroke-linecap="round" opacity="0.75"/>
+    <path d="M 238 230 l 0 26 m -10 -9 l 10 -10 l 10 10" fill="none" stroke="#8c572c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity="0.75"/>
+    <rect x="48" y="102" width="204" height="92" rx="7" fill="url(#box2)" stroke="#7c4a22" stroke-width="5"/>
+    <path d="M 48 122 H 252" stroke="#8f5a2f" stroke-width="4" opacity="0.7"/>
+    <rect x="133" y="102" width="34" height="52" rx="2" fill="#f1ddb4" opacity="0.92"/>
+    <path d="M 62 156 H 108" stroke="#8f5a2f" stroke-width="4" stroke-linecap="round" opacity="0.6"/>
+    <rect x="176" y="146" width="52" height="30" rx="4" fill="#f5ead4" stroke="#b08958" stroke-width="3" opacity="0.88"/>
+    <path d="M 185 157 H 217 M 185 166 H 210" stroke="#b08958" stroke-width="3" stroke-linecap="round" opacity="0.75"/>
+    <rect x="74" y="24" width="152" height="82" rx="7" fill="url(#box3)" stroke="#7c4a22" stroke-width="5"/>
+    <path d="M 74 42 H 226" stroke="#8f5a2f" stroke-width="4" opacity="0.7"/>
+    <rect x="134" y="24" width="32" height="46" rx="2" fill="#f1ddb4" opacity="0.92"/>
+    <path d="M 94 72 H 124" stroke="#8f5a2f" stroke-width="4" stroke-linecap="round" opacity="0.55"/>
+    <path d="M 196 58 l 0 22 m -8 -8 l 8 -8 l 8 8" fill="none" stroke="#8c572c" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.7"/>'''
+    return w, h, art
+
+
+def _wardrobe_art():
+    w, h = 240, 484
+    art = '''<defs>
+      <linearGradient id="wdBody" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#b97a3a"/><stop offset="100%" stop-color="#8a5528"/></linearGradient>
+      <linearGradient id="wdDoor" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#c98a4c"/><stop offset="100%" stop-color="#9b6233"/></linearGradient>
+      <linearGradient id="wdPanel" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#b8783c"/><stop offset="100%" stop-color="#8f582b"/></linearGradient>
+    </defs>
+    <ellipse cx="120" cy="468" rx="106" ry="13" fill="#000000" opacity="0.22"/>
+    <rect x="18" y="12" width="204" height="28" rx="7" fill="#c98a4c" stroke="#4f2b16" stroke-width="5"/>
+    <path d="M 30 22 H 210" stroke="#e2ad73" stroke-width="4" stroke-linecap="round" opacity="0.5"/>
+    <rect x="28" y="34" width="184" height="426" rx="6" fill="url(#wdBody)" stroke="#4f2b16" stroke-width="6"/>
+    <rect x="42" y="54" width="74" height="386" rx="4" fill="url(#wdDoor)" stroke="#5f361d" stroke-width="4"/>
+    <rect x="124" y="54" width="74" height="386" rx="4" fill="url(#wdDoor)" stroke="#5f361d" stroke-width="4"/>
+    <rect x="52" y="68" width="54" height="164" rx="4" fill="url(#wdPanel)" stroke="#6b3e20" stroke-width="3"/>
+    <rect x="52" y="242" width="54" height="176" rx="4" fill="url(#wdPanel)" stroke="#6b3e20" stroke-width="3"/>
+    <rect x="134" y="68" width="54" height="164" rx="4" fill="url(#wdPanel)" stroke="#6b3e20" stroke-width="3"/>
+    <rect x="134" y="242" width="54" height="176" rx="4" fill="url(#wdPanel)" stroke="#6b3e20" stroke-width="3"/>
+    <g stroke="#6b3e20" stroke-width="3" opacity="0.35" stroke-linecap="round">
+      <path d="M 62 92 V 206 M 70 110 V 190 M 146 84 V 212 M 154 102 V 196"/>
+      <path d="M 64 270 V 390 M 74 286 V 372 M 148 262 V 398 M 158 282 V 380"/>
+      <path d="M 36 58 V 438 M 206 66 V 430"/>
+    </g>
+    <path d="M 120 50 V 442" stroke="#4f2b16" stroke-width="4" opacity="0.85"/>
+    <rect x="108" y="236" width="8" height="38" rx="4" fill="#f5c76d" stroke="#7c4a22" stroke-width="2.5"/>
+    <rect x="124" y="236" width="8" height="38" rx="4" fill="#f5c76d" stroke="#7c4a22" stroke-width="2.5"/>
+    <rect x="24" y="452" width="192" height="18" rx="5" fill="#7c4a22" stroke="#4f2b16" stroke-width="4"/>
+    <rect x="40" y="468" width="18" height="8" rx="3" fill="#5f361d"/>
+    <rect x="182" y="468" width="18" height="8" rx="3" fill="#5f361d"/>'''
+    return w, h, art
+
+
+@lru_cache(maxsize=4)
+def _floor_prop_layer(prop):
+    if prop == "cardboard_boxes":
+        w, h, art = _cardboard_boxes_art()
+    elif prop == "wardrobe":
+        w, h, art = _wardrobe_art()
+    else:
+        return None
+    return render_svg(_svg(w, h, art))
+
+
+def draw_scene_prop(frame, prop, center_x, ground_y, char_width=PROP_BASE_CHAR_WIDTH,
+                    bounds=None, clip_box=None):
+    """Composite a floor-standing prop beside the active character."""
+    if prop not in FLOOR_PROPS:
+        return
+    layer = _floor_prop_layer(prop)
+    if layer is None:
+        return
+    scale = max(0.1, float(char_width) / PROP_BASE_CHAR_WIDTH)
+    if abs(scale - 1.0) > 1e-3:
+        size = (max(1, round(layer.width * scale)), max(1, round(layer.height * scale)))
+        layer = layer.resize(size, Image.LANCZOS)
+    baseline = FLOOR_PROP_BASELINES[prop] * scale
+    left, right = bounds if bounds is not None else (0, frame.width)
+    half_w = layer.width / 2.0
+    margin = 6.0
+    if right - half_w - margin <= left + half_w + margin:
+        anchor_x = (left + right) / 2.0
+    else:
+        side = 1.0 if right - center_x >= center_x - left else -1.0
+        anchor_x = center_x + side * (0.58 * float(char_width))
+        anchor_x = min(right - half_w - margin, max(left + half_w + margin, anchor_x))
+    x = int(round(anchor_x - layer.width / 2.0))
+    y = int(round(float(ground_y) - baseline))
+    if clip_box is None:
+        clip_box = (0, 0, frame.width, frame.height)
+    _composite_in_panel(frame, layer, x, y, clip_box)
 
 
 SPLIT_STAGE_TOP, SPLIT_STAGE_BOTTOM = 336, 1362
@@ -1148,7 +1328,7 @@ def _draw_bedroom_peek(frame, appearance, t, emotion, mouth, action=None, progre
 
 def draw_split_call_scene(frame, cast, speaker, emotion, listener_emotion, mouth, t, progress=0.0,
                           left_scene="living_room", right_scene="scammer_desk", window_peek=False,
-                          action=None):
+                          action=None, prop=None):
     """Stage a two-location phone call with optional per-panel scene staging and actions."""
     cast = cast or {}
     if len(cast) < 2:
@@ -1166,6 +1346,9 @@ def draw_split_call_scene(frame, cast, speaker, emotion, listener_emotion, mouth
     scammer_speaks = speaker == scammer_name
     hero_action = action if hero_speaks else None
     scammer_action = action if scammer_speaks else None
+    active_prop = prop if prop in PROPS else None
+    hero_prop = active_prop if hero_speaks else None
+    scammer_prop = active_prop if scammer_speaks else None
     left_clip = (0, SPLIT_STAGE_TOP, SPLIT_PANEL_W, SPLIT_STAGE_BOTTOM)
     right_clip = (SPLIT_RIGHT_X, SPLIT_STAGE_TOP,
                   SPLIT_RIGHT_X + SPLIT_PANEL_W, SPLIT_STAGE_BOTTOM)
@@ -1173,6 +1356,10 @@ def draw_split_call_scene(frame, cast, speaker, emotion, listener_emotion, mouth
 
     if left_scene == "bedroom_bed":
         frame.alpha_composite(_split_bedroom_back(), (0, SPLIT_STAGE_TOP))
+        if hero_prop in FLOOR_PROPS:
+            draw_scene_prop(frame, hero_prop, SPLIT_HERO_X, SPLIT_STAGE_BOTTOM - 26,
+                            char_width=SPLIT_HERO_W, bounds=(0, SPLIT_PANEL_W),
+                            clip_box=left_clip)
         if window_peek:
             peek_emotion = emotion if scammer_speaks else "happy"
             _draw_bedroom_peek(frame, cast[scammer_name], t, peek_emotion,
@@ -1182,7 +1369,8 @@ def draw_split_call_scene(frame, cast, speaker, emotion, listener_emotion, mouth
                                 mouth if hero_speaks else "closed", blink_at(t),
                                 render_width=380, pose="holding_phone",
                                 body_mode="reclining", appearance=cast[hero_name],
-                                action=hero_action, action_t=t, action_progress=progress)
+                                action=hero_action, action_t=t, action_progress=progress,
+                                prop=hero_prop)
         hero_bob = round(idle_motion(t)["bob_y"] * 0.35)
         hero_dx = action_offset(hero_action, progress, t) if hero_action else 0.0
         _composite_in_panel(frame, hero, 18 + int(hero_dx),
@@ -1190,12 +1378,17 @@ def draw_split_call_scene(frame, cast, speaker, emotion, listener_emotion, mouth
         frame.alpha_composite(_split_bedroom_blanket(), (0, SPLIT_STAGE_TOP))
     else:
         frame.alpha_composite(left, (0, SPLIT_STAGE_TOP))
+        if hero_prop in FLOOR_PROPS:
+            draw_scene_prop(frame, hero_prop, SPLIT_HERO_X, SPLIT_HERO_FEET_Y,
+                            char_width=SPLIT_HERO_W, bounds=(0, SPLIT_PANEL_W),
+                            clip_box=left_clip)
         hero_phase = t
         hero = render_character(emotion if hero_speaks else listener_emotion,
                                 mouth if hero_speaks else "closed", blink_at(hero_phase),
                                 render_width=SPLIT_HERO_W, pose="holding_phone",
                                 body_mode="full", appearance=cast[hero_name],
-                                action=hero_action, action_t=t, action_progress=progress)
+                                action=hero_action, action_t=t, action_progress=progress,
+                                prop=hero_prop)
         hero_ground = round(hero.height * FULL_GROUND_Y / FULL_CHAR_VIEW_H)
         hero_top = SPLIT_HERO_FEET_Y - hero_ground + round(idle_motion(hero_phase)["bob_y"] * 0.7)
         hero_dx = action_offset(hero_action, progress, t) if hero_action else 0.0
@@ -1204,13 +1397,18 @@ def draw_split_call_scene(frame, cast, speaker, emotion, listener_emotion, mouth
 
     if right_scene == "street_outside":
         frame.alpha_composite(_split_street_back(), (SPLIT_RIGHT_X, SPLIT_STAGE_TOP))
+        if scammer_prop in FLOOR_PROPS:
+            draw_scene_prop(frame, scammer_prop, SPLIT_SCAMMER_X, SPLIT_HERO_FEET_Y,
+                            char_width=380, bounds=(SPLIT_RIGHT_X, SPLIT_RIGHT_X + SPLIT_PANEL_W),
+                            clip_box=right_clip)
         friend_phase = t + 0.8
         friend_emotion = emotion if scammer_speaks else listener_emotion
         friend = render_character(friend_emotion, mouth if scammer_speaks else "closed",
                                   blink_at(friend_phase), render_width=380,
                                   pose="checking_watch", body_mode="full",
                                   appearance=cast[scammer_name],
-                                  action=scammer_action, action_t=t, action_progress=progress)
+                                  action=scammer_action, action_t=t, action_progress=progress,
+                                  prop=scammer_prop)
         friend_ground = round(friend.height * FULL_GROUND_Y / FULL_CHAR_VIEW_H)
         if scammer_speaks:
             friend_dy = round(idle_motion(friend_phase)["bob_y"] * 0.5)
@@ -1229,7 +1427,8 @@ def draw_split_call_scene(frame, cast, speaker, emotion, listener_emotion, mouth
         scammer = render_character(scammer_emotion, mouth if scammer_speaks else "closed",
                                    blink_at(scammer_phase), render_width=SPLIT_SCAMMER_W,
                                    pose="holding_phone", body_mode="half", appearance=cast[scammer_name],
-                                   action=scammer_action, action_t=t, action_progress=progress)
+                                   action=scammer_action, action_t=t, action_progress=progress,
+                                   prop=scammer_prop)
         if scammer_speaks:
             scammer_dy = round(idle_motion(scammer_phase)["bob_y"] * 0.5)
         elif listener_emotion in ("serious", "shocked"):
@@ -1242,6 +1441,11 @@ def draw_split_call_scene(frame, cast, speaker, emotion, listener_emotion, mouth
                             SPLIT_SCAMMER_TOP + scammer_dy, right_clip)
         frame.alpha_composite(desk, (SPLIT_RIGHT_X, SPLIT_DESK_Y))
         frame.alpha_composite(laptop, (SPLIT_LAPTOP_X, SPLIT_LAPTOP_Y))
+        if scammer_prop in FLOOR_PROPS:
+            draw_scene_prop(frame, scammer_prop, SPLIT_SCAMMER_X, SPLIT_STAGE_BOTTOM - 22,
+                            char_width=SPLIT_SCAMMER_W,
+                            bounds=(SPLIT_RIGHT_X, SPLIT_RIGHT_X + SPLIT_PANEL_W),
+                            clip_box=right_clip)
         if not scammer_speaks and listener_emotion in ("serious", "shocked"):
             draw = ImageDraw.Draw(frame)
             alpha = int(120 + 90 * min(1.0, max(0.0, progress)))
